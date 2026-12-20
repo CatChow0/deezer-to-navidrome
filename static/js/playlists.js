@@ -6,6 +6,7 @@ import { onTaskRow, runServerTask } from './activity.js';
 import { queueDownload } from './downloads.js';
 import { playButton } from './player.js';
 import { automationChips, automationSection, bindAutomationSection, settingsFromTile } from './automation.js';
+import { initOrder, orderChip, orderSectionHtml, showOrder } from './order.js';
 
 let drawer = null;
 let openId = null;
@@ -76,12 +77,16 @@ async function openNavidromePlaylist(tile) {
       <header class="detail-head">
         ${cover ? `<img class="detail-cover" src="${escapeHtml(cover)}" alt="" data-navidrome-cover>` : '<div class="detail-cover"></div>'}
         <div>
-          <p class="detail-kind">Made by hand in Navidrome: change it there.</p>
+          <p class="detail-kind">Made by hand in Navidrome: change it there, or reorder it here.</p>
           <h2 class="detail-title">${escapeHtml(title)}</h2>
           <p class="muted">${plural(Number(count) || 0, 'track')}</p>
+          <div class="detail-actions">
+            <button type="button" class="btn btn--ghost" data-action="nd-reorder" title="Play this playlist in Navidrome in a smoother order">Reorder</button>
+          </div>
         </div>
       </header>
-      <section class="detail-section">
+      ${orderSectionHtml()}
+      <section class="detail-section" data-tracks-section>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th class="num">#</th><th>Track</th><th>Album</th><th class="num">Length</th></tr></thead>
@@ -90,7 +95,17 @@ async function openNavidromePlaylist(tile) {
         </div>
       </section>`,
   });
-  const { ok, data } = await fetchJSON(`/api/navidrome/playlists/${encodeURIComponent(profile)}/${encodeURIComponent(id)}`);
+  showOrder(null);
+  const base = `/api/navidrome/playlists/${encodeURIComponent(profile)}/${encodeURIComponent(id)}`;
+  drawer.content.querySelector('[data-action="nd-reorder"]').addEventListener('click', () => showOrder(`nd:${profile}:${id}`, {
+    base: `${base}/order`,
+    onPublished: () => loadNavidromeTracks(base),
+  }));
+  await loadNavidromeTracks(base);
+}
+
+async function loadNavidromeTracks(base) {
+  const { ok, data } = await fetchJSON(base);
   const body = drawer.content.querySelector('[data-navidrome-tracks]');
   if (!body) return;
   if (!ok) {
@@ -559,13 +574,14 @@ function drawerHtml(tile) {
       <div>
         <p class="detail-kind">${kindLine}${renamed ? ` · named here as in Navidrome, “${escapeHtml(renamed)}” on Deezer` : ''}</p>
         <h2 class="detail-title">${escapeHtml(title)}</h2>
-        <div class="chips detail-chips" data-drawer-chips>${automationChips(id, settings)}</div>
+        <div class="chips detail-chips" data-drawer-chips>${chipsOf(tile)}</div>
         <div class="breakdown" data-breakdown></div>
         ${imported ? '<div class="xp-summary" data-xp-summary></div>' : ''}
         <div class="detail-actions" ${generated ? 'hidden' : ''}>
           <button type="button" class="btn" data-action="scan" data-mode="quick" title="Re-match only tracks that are missing or not checked yet">Quick scan</button>
           <button type="button" class="btn btn--ghost" data-action="scan" data-mode="full" title="Re-match every track from scratch">Full scan</button>
           <button type="button" class="btn btn--ghost" data-action="download-missing">Download missing</button>
+          <button type="button" class="btn btn--ghost" data-action="reorder" title="Play this playlist in Navidrome in a smoother order">Reorder</button>
           <span class="spacer"></span>
           <form method="post" action="${escapeHtml(tile.dataset.deleteUrl)}" data-delete-form>
             <button type="submit" class="btn btn--danger" ${shared ? 'title="It stays for the other accounts"' : ''}>${shared ? 'Remove from this account' : 'Delete playlist'}</button>
@@ -584,7 +600,7 @@ function drawerHtml(tile) {
       <div data-nd-publications></div>
     </section>
 
-    <section class="detail-section">
+    <section class="detail-section" data-tracks-section>
       <div class="track-filter segmented" role="group" aria-label="Show tracks" ${generated ? 'hidden' : ''}>
         <button type="button" data-filter="all" aria-pressed="true">All</button>
         <button type="button" data-filter="missing" aria-pressed="false">Missing</button>
@@ -607,18 +623,22 @@ function drawerHtml(tile) {
         </table>
       </div>
     </section>
+    ${generated ? '' : orderSectionHtml()}
   `;
+}
+
+function chipsOf(tile) {
+  return automationChips(tile.dataset.playlistId, settingsFromTile(tile)) + orderChip(tile.dataset.order);
 }
 
 function refreshChips(playlistId) {
   const tile = tileOf(playlistId);
   if (!tile) return;
-  const settings = settingsFromTile(tile);
   const tileChips = tile.querySelector('[data-tile-chips]');
-  if (tileChips) tileChips.innerHTML = automationChips(playlistId, settings);
+  if (tileChips) tileChips.innerHTML = chipsOf(tile);
   if (openId === playlistId) {
     const drawerChips = drawer.content.querySelector('[data-drawer-chips]');
-    if (drawerChips) drawerChips.innerHTML = automationChips(playlistId, settings);
+    if (drawerChips) drawerChips.innerHTML = chipsOf(tile);
   }
 }
 
@@ -634,6 +654,7 @@ function openPlaylist(playlistId) {
       openId = null;
     },
   });
+  showOrder(null);
 
   bindAutomationSection(drawer.content, playlistId, settings => {
     tile.dataset.autoScan = String(settings.enabled);
@@ -694,6 +715,15 @@ export function initPlaylists(drawerApi) {
   const content = drawer.content;
   on(content, 'click', '[data-action="scan"]', (_, btn) => openId && startScan(openId, btn.dataset.mode));
   on(content, 'click', '[data-action="download-missing"]', () => openId && startDownloadMissing(openId));
+  on(content, 'click', '[data-action="reorder"]', () => openId && showOrder(openId));
+  initOrder(drawer, {
+    onStateChange: (playlistId, state) => {
+      const tile = tileOf(playlistId);
+      if (!tile || tile.dataset.order === state) return;
+      tile.dataset.order = state;
+      refreshChips(playlistId);
+    },
+  });
 
   // Row updates from any scan: this page, another tab, or the scheduler.
   onTaskRow(({ task, row }) => {

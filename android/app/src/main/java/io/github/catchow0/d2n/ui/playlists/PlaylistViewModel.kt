@@ -3,25 +3,31 @@ package io.github.catchow0.d2n.ui.playlists
 import androidx.lifecycle.viewModelScope
 import io.github.catchow0.d2n.data.AccountsRequest
 import io.github.catchow0.d2n.data.AutomationRequest
+import io.github.catchow0.d2n.data.CurveRequest
+import io.github.catchow0.d2n.data.DraftRequest
+import io.github.catchow0.d2n.data.FillRequest
+import io.github.catchow0.d2n.data.GenreRequest
 import io.github.catchow0.d2n.data.LibraryFile
 import io.github.catchow0.d2n.data.MatchRequest
 import io.github.catchow0.d2n.data.NavidromeAccount
 import io.github.catchow0.d2n.data.NavidromeStatus
+import io.github.catchow0.d2n.data.D2nApi
 import io.github.catchow0.d2n.data.PlaylistAutomation
 import io.github.catchow0.d2n.data.PlaylistRow
 import io.github.catchow0.d2n.data.PlaylistTile
 import io.github.catchow0.d2n.data.PlaylistTracksAnswer
+import io.github.catchow0.d2n.data.ProposeRequest
 import io.github.catchow0.d2n.data.ScanRequest
 import io.github.catchow0.d2n.data.SearchResult
 import io.github.catchow0.d2n.data.SourceMatchRequest
 import io.github.catchow0.d2n.data.TrackDownloadRequest
-import io.github.catchow0.d2n.ui.common.D2nViewModel
 import io.github.catchow0.d2n.ui.common.Notice
 import io.github.catchow0.d2n.ui.common.Remote
 import io.github.catchow0.d2n.ui.common.ScreenDeps
 import io.github.catchow0.d2n.ui.components.plural
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -59,7 +65,7 @@ fun PlaylistRow.shownBy(filter: TrackFilter, query: String): Boolean {
 }
 
 /** One playlist: its tracks and matches, scans and downloads, and where it goes in Navidrome. */
-class PlaylistViewModel(deps: ScreenDeps, val id: String) : D2nViewModel(deps) {
+class PlaylistViewModel(deps: ScreenDeps, val id: String) : OrderViewModel(deps) {
     private val _tracks = MutableStateFlow(Remote<PlaylistTracksAnswer>())
     val tracks: StateFlow<Remote<PlaylistTracksAnswer>> = _tracks
 
@@ -236,6 +242,28 @@ class PlaylistViewModel(deps: ScreenDeps, val id: String) : D2nViewModel(deps) {
         _files.value = null
         _picks.value = null
     }
+
+    // ── Reorder (the draft itself lives in OrderViewModel) ──
+
+    override suspend fun D2nApi.readOrder() = playlistOrder(id)
+
+    override suspend fun D2nApi.saveDraft(keys: List<String>) = saveOrderDraft(id, DraftRequest(keys))
+
+    override suspend fun D2nApi.startProposal(replace: Boolean) = proposeOrder(id, ProposeRequest(replace))
+
+    override suspend fun D2nApi.saveCurve(body: CurveRequest) = saveOrderCurve(id, body)
+
+    override suspend fun D2nApi.saveGenre(body: GenreRequest) = saveOrderGenre(id, body)
+
+    override suspend fun D2nApi.readSuggestions() = orderSuggestions(id)
+
+    override suspend fun D2nApi.fillIn(body: FillRequest) = fillOrder(id, body)
+
+    fun publishOrder() = orderAction("Published: Navidrome plays this order") { publishOrder(id) }
+
+    fun discardOrder() = orderAction("Draft discarded") { discardOrder(id) }
+
+    fun resetOrder() = orderAction("Navidrome plays Deezer's order again") { resetOrder(id) }
 
     fun delete() {
         act("delete", { deletePlaylist(id) }, done = { Notice(it.message.ifBlank { "Playlist deleted." }) }, after = { _gone.value = true })

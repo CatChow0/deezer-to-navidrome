@@ -209,6 +209,13 @@ def _one_pass(stop):
             publish.retry_pending()
         except Exception as e:
             logger.error(f"[navidrome] Could not sync the playlists with Navidrome: {e}")
+        try:
+            from core import organise
+
+            # Reorder listens to the library a little at a time, for its Fill in suggestions.
+            organise.background_batch()
+        except Exception as e:
+            logger.error(f"[reorder] Could not start the sound analysis of the library: {e}")
 
     now = int(time.time())
     with _lock:

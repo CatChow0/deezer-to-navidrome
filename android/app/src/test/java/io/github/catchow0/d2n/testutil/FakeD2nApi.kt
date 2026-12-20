@@ -3,6 +3,13 @@ package io.github.catchow0.d2n.testutil
 import io.github.catchow0.d2n.data.AppInfo
 import io.github.catchow0.d2n.data.AuthStatus
 import io.github.catchow0.d2n.data.CancelAnswer
+import io.github.catchow0.d2n.data.CurveRequest
+import io.github.catchow0.d2n.data.FillRequest
+import io.github.catchow0.d2n.data.GenreRequest
+import io.github.catchow0.d2n.data.SuggestionsAnswer
+import io.github.catchow0.d2n.data.DraftRequest
+import io.github.catchow0.d2n.data.OrderAnswer
+import io.github.catchow0.d2n.data.ProposeRequest
 import io.github.catchow0.d2n.data.Credentials
 import io.github.catchow0.d2n.data.D2nApi
 import io.github.catchow0.d2n.data.ServerInfo
@@ -141,7 +148,28 @@ class FakeD2nApi : D2nApi {
     override suspend fun matchTrack(id: String, body: MatchRequest): RowAnswer = reply("matchTrack", id, body)
     override suspend fun sourceMatch(id: String, body: SourceMatchRequest): RowAnswer = reply("sourceMatch", id, body)
     override suspend fun publishPlaylist(id: String): NavidromeAnswer = reply("publishPlaylist", id)
+    override suspend fun playlistOrder(id: String): OrderAnswer = reply("playlistOrder", id)
+    override suspend fun proposeOrder(id: String, body: ProposeRequest): TaskStarted = reply("proposeOrder", id, body)
+    override suspend fun saveOrderDraft(id: String, body: DraftRequest): OrderAnswer = reply("saveOrderDraft", id, body)
+    override suspend fun publishOrder(id: String): OrderAnswer = reply("publishOrder", id)
+    override suspend fun discardOrder(id: String): OrderAnswer = reply("discardOrder", id)
+    override suspend fun resetOrder(id: String): OrderAnswer = reply("resetOrder", id)
+    override suspend fun analyseLibrarySound(): TaskStarted = reply("analyseLibrarySound")
+    override suspend fun saveOrderGenre(id: String, body: GenreRequest): OrderAnswer = reply("saveOrderGenre", id, body)
+    override suspend fun resetNavidromeOrder(account: String, id: String): OrderAnswer = reply("resetNavidromeOrder", account, id)
+    override suspend fun saveNavidromeOrderGenre(account: String, id: String, body: GenreRequest): OrderAnswer = reply("saveNavidromeOrderGenre", account, id, body)
+    override suspend fun saveOrderCurve(id: String, body: CurveRequest): OrderAnswer = reply("saveOrderCurve", id, body)
+    override suspend fun orderSuggestions(id: String): SuggestionsAnswer = reply("orderSuggestions", id)
+    override suspend fun fillOrder(id: String, body: FillRequest): OrderAnswer = reply("fillOrder", id, body)
     override suspend fun navidromePlaylist(account: String, id: String): NavidromePlaylistAnswer = reply("navidromePlaylist", account, id)
+    override suspend fun navidromeOrder(account: String, id: String): OrderAnswer = reply("navidromeOrder", account, id)
+    override suspend fun proposeNavidromeOrder(account: String, id: String, body: ProposeRequest): TaskStarted = reply("proposeNavidromeOrder", account, id, body)
+    override suspend fun saveNavidromeOrderDraft(account: String, id: String, body: DraftRequest): OrderAnswer = reply("saveNavidromeOrderDraft", account, id, body)
+    override suspend fun publishNavidromeOrder(account: String, id: String): OrderAnswer = reply("publishNavidromeOrder", account, id)
+    override suspend fun discardNavidromeOrder(account: String, id: String): OrderAnswer = reply("discardNavidromeOrder", account, id)
+    override suspend fun saveNavidromeOrderCurve(account: String, id: String, body: CurveRequest): OrderAnswer = reply("saveNavidromeOrderCurve", account, id, body)
+    override suspend fun navidromeOrderSuggestions(account: String, id: String): SuggestionsAnswer = reply("navidromeOrderSuggestions", account, id)
+    override suspend fun fillNavidromeOrder(account: String, id: String, body: FillRequest): OrderAnswer = reply("fillNavidromeOrder", account, id, body)
     override suspend fun navidromeAccounts(): NavidromeAccountsAnswer = reply("navidromeAccounts")
     override suspend fun search(query: String, type: String): SearchAnswer = reply("search", query, type)
     override suspend fun album(id: String): AlbumAnswer = reply("album", id)

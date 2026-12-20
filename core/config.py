@@ -99,6 +99,8 @@ DEFAULT_CONFIG = {
     "metadata_workers": int(os.environ.get("METADATA_WORKERS", "4") or "4"),
     # Index the library again once the downloads are over (the download list empty).
     "auto_refresh_library": as_flag(os.environ.get("AUTO_REFRESH_LIBRARY")),
+    # The sound analysis adds ReplayGain tags to files that have none. Off: it changes files.
+    "write_replaygain": as_flag(os.environ.get("WRITE_REPLAYGAIN"), default=False),
     # Hours between automatic refreshes of the release feed; 0 = manual only.
     "release_refresh_hours": 24,
     "notes_seen": WHATS_NEW_ID,

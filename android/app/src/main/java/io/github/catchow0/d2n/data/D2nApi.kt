@@ -96,8 +96,72 @@ interface D2nApi {
     @POST("api/v1/playlists/{id}/publish")
     suspend fun publishPlaylist(@Path("id") id: String): NavidromeAnswer
 
+    @GET("api/v1/playlists/{id}/order")
+    suspend fun playlistOrder(@Path("id") id: String): OrderAnswer
+
+    @POST("api/v1/playlists/{id}/order/propose")
+    suspend fun proposeOrder(@Path("id") id: String, @Body body: ProposeRequest): TaskStarted
+
+    @POST("api/v1/playlists/{id}/order/draft")
+    suspend fun saveOrderDraft(@Path("id") id: String, @Body body: DraftRequest): OrderAnswer
+
+    @POST("api/v1/playlists/{id}/order/publish")
+    suspend fun publishOrder(@Path("id") id: String): OrderAnswer
+
+    @POST("api/v1/playlists/{id}/order/discard")
+    suspend fun discardOrder(@Path("id") id: String): OrderAnswer
+
+    @POST("api/v1/playlists/{id}/order/reset")
+    suspend fun resetOrder(@Path("id") id: String): OrderAnswer
+
+    /** Listens to the whole library now; joins the analysis already running. */
+    @POST("api/v1/library/sound/analyse")
+    suspend fun analyseLibrarySound(): TaskStarted
+
+    @POST("api/v1/playlists/{id}/order/genre")
+    suspend fun saveOrderGenre(@Path("id") id: String, @Body body: GenreRequest): OrderAnswer
+
+    @POST("api/v1/playlists/{id}/order/curve")
+    suspend fun saveOrderCurve(@Path("id") id: String, @Body body: CurveRequest): OrderAnswer
+
+    @GET("api/v1/playlists/{id}/order/suggestions")
+    suspend fun orderSuggestions(@Path("id") id: String): SuggestionsAnswer
+
+    @POST("api/v1/playlists/{id}/order/fill")
+    suspend fun fillOrder(@Path("id") id: String, @Body body: FillRequest): OrderAnswer
+
     @GET("api/v1/navidrome/playlists/{account}/{id}")
     suspend fun navidromePlaylist(@Path("account") account: String, @Path("id") id: String): NavidromePlaylistAnswer
+
+    @GET("api/v1/navidrome/playlists/{account}/{id}/order")
+    suspend fun navidromeOrder(@Path("account") account: String, @Path("id") id: String): OrderAnswer
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/propose")
+    suspend fun proposeNavidromeOrder(@Path("account") account: String, @Path("id") id: String, @Body body: ProposeRequest): TaskStarted
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/draft")
+    suspend fun saveNavidromeOrderDraft(@Path("account") account: String, @Path("id") id: String, @Body body: DraftRequest): OrderAnswer
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/publish")
+    suspend fun publishNavidromeOrder(@Path("account") account: String, @Path("id") id: String): OrderAnswer
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/discard")
+    suspend fun discardNavidromeOrder(@Path("account") account: String, @Path("id") id: String): OrderAnswer
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/reset")
+    suspend fun resetNavidromeOrder(@Path("account") account: String, @Path("id") id: String): OrderAnswer
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/genre")
+    suspend fun saveNavidromeOrderGenre(@Path("account") account: String, @Path("id") id: String, @Body body: GenreRequest): OrderAnswer
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/curve")
+    suspend fun saveNavidromeOrderCurve(@Path("account") account: String, @Path("id") id: String, @Body body: CurveRequest): OrderAnswer
+
+    @GET("api/v1/navidrome/playlists/{account}/{id}/order/suggestions")
+    suspend fun navidromeOrderSuggestions(@Path("account") account: String, @Path("id") id: String): SuggestionsAnswer
+
+    @POST("api/v1/navidrome/playlists/{account}/{id}/order/fill")
+    suspend fun fillNavidromeOrder(@Path("account") account: String, @Path("id") id: String, @Body body: FillRequest): OrderAnswer
 
     @GET("api/v1/navidrome/accounts")
     suspend fun navidromeAccounts(): NavidromeAccountsAnswer

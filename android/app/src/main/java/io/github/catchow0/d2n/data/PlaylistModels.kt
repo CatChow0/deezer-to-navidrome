@@ -216,3 +216,109 @@ data class NavidromeAccountsAnswer(
     val accounts: List<NavidromeAccount> = emptyList(),
     val default: String? = null,
 )
+
+// Reorder (GET /api/v1/playlists/{id}/order): the draft, else the published order, else Deezer's.
+
+@Serializable
+data class OrderTrack(
+    val key: String,
+    val name: String = "",
+    val artist: String = "",
+    val title: String = "",
+    val bpm: Double? = null,
+    val genre: String? = null,
+    /** How intense the track is where it starts and where it ends, 0..1, when its file was listened to. */
+    @SerialName("energy_in") val energyIn: Double? = null,
+    @SerialName("energy_out") val energyOut: Double? = null,
+    /** How intense the track is among these: 0 the calmest of the playlist, 1 the most intense. */
+    val level: Double? = null,
+    /** How intense the track is on the real scale, 0 to 100. */
+    val intensity: Int? = null,
+    /** Filled in from the library: not one of the playlist's own tracks. */
+    val added: Boolean = false,
+)
+
+/** How the transition after [after] holds: [label] is smooth, ok, rough or unknown. */
+@Serializable
+data class OrderSeam(
+    val after: String,
+    @SerialName("tempo_gap") val tempoGap: Double? = null,
+    @SerialName("same_genre") val sameGenre: Boolean? = null,
+    val label: String = "unknown",
+)
+
+@Serializable
+data class OrderCounts(val rough: Int = 0, val unknown: Int = 0)
+
+/** [original]: Deezer's order, or Navidrome's for a playlist made there. */
+@Serializable
+data class OrderSummary(
+    val current: OrderCounts = OrderCounts(),
+    val original: OrderCounts = OrderCounts(),
+    /** How far this order's intensity is from the wanted curve, 0..1; null without a curve. */
+    @SerialName("curve_fit") val curveFit: Double? = null,
+)
+
+/** The intensity wanted along the playlist: 5 points from the first track to the last. */
+@Serializable
+data class OrderCurve(val preset: String = "custom", val points: List<Double> = emptyList())
+
+/** [source] is deezer or navidrome; [state] is that source's order, draft, or published (Deezer only). */
+@Serializable
+data class OrderAnswer(
+    val source: String = "deezer",
+    val state: String = "deezer",
+    val tracks: List<OrderTrack> = emptyList(),
+    val seams: List<OrderSeam> = emptyList(),
+    val summary: OrderSummary = OrderSummary(),
+    val proposing: Boolean = false,
+    @SerialName("can_edit") val canEdit: Boolean = true,
+    val curve: OrderCurve? = null,
+    /** Whether the genre counts, in a proposal and in what makes a jump. */
+    val genre: Boolean = true,
+    /** An order was published: the original one can come back. */
+    @SerialName("can_reset") val canReset: Boolean = false,
+    /** What the chart's zoomed view spans, and how many points make a jump; null when no intensity is known. */
+    val scale: OrderScale? = null,
+)
+
+/** On the 0 to 100 intensity scale: the band the curve spans for this playlist, and a jump between two tracks. */
+@Serializable
+data class OrderScale(val low: Double, val high: Double, val jump: Int = 18, val shift: Int = 7)
+
+@Serializable
+data class GenreRequest(val enabled: Boolean)
+
+/** A track of the library that bridges the jump after [after]. */
+@Serializable
+data class OrderSuggestion(
+    val after: String,
+    val key: String,
+    val name: String = "",
+    val bpm: Double? = null,
+    val genre: String? = null,
+)
+
+@Serializable
+data class SoundStatus(
+    val analyzed: Int = 0,
+    val total: Int = 0,
+    val running: Boolean = false,
+    /** The task following an analysis asked for by hand; null for the background one. */
+    @SerialName("task_id") val taskId: String? = null,
+)
+
+@Serializable
+data class SuggestionsAnswer(val suggestions: List<OrderSuggestion> = emptyList(), val sound: SoundStatus = SoundStatus())
+
+@Serializable
+data class CurveRequest(val preset: String, val points: List<Double>?)
+
+@Serializable
+data class FillRequest(val after: String? = null, val key: String? = null, val all: Boolean = false)
+
+@Serializable
+data class DraftRequest(val keys: List<String>)
+
+@Serializable
+data class ProposeRequest(val replace: Boolean)

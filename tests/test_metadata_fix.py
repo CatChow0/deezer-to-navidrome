@@ -7,7 +7,7 @@ from unittest import mock
 import numpy as np
 import soundfile as sf
 from mutagen.flac import FLAC, Picture
-from mutagen.id3 import APIC, ID3, TIT2, TPE1, TXXX
+from mutagen.id3 import APIC, ID3, RVA2, TIT2, TPE1, TXXX
 
 from core import metadata_fix as fix, mixes_db, stats_db
 
@@ -112,6 +112,48 @@ class Writing(Base):
         before = path.read_bytes()
         self.assertFalse(fix.write_tags(path, 120, "Rap"))
         self.assertEqual(path.read_bytes(), before)
+
+    def test_replaygain_is_written_and_read_back_on_flac_and_mp3(self):
+        flac, mp3 = self.flac(), self.mp3()
+        md5 = FLAC(flac).info.md5_signature
+        for path in (flac, mp3):
+            self.assertFalse(fix.has_replaygain(path))
+            self.assertTrue(fix.write_replaygain(path, -6.5, 0.98))
+            self.assertTrue(fix.has_replaygain(path))
+        audio = FLAC(flac)
+        self.assertEqual(["-6.50 dB"], audio["replaygain_track_gain"])
+        self.assertEqual(["0.980000"], audio["replaygain_track_peak"])
+        self.assertEqual(md5, audio.info.md5_signature)
+        self.assertEqual(["Vald"], audio["artist"])
+        tags = ID3(mp3)
+        self.assertEqual(["-6.50 dB"], tags["TXXX:REPLAYGAIN_TRACK_GAIN"].text)
+        self.assertEqual(["0.980000"], tags["TXXX:REPLAYGAIN_TRACK_PEAK"].text)
+        self.assertEqual("5", str(tags["TXXX:DEEZER_TRACK_ID"]))
+        self.assertEqual(b"cover", tags["APIC:c"].data)
+
+    def test_an_mp3_with_rva2_loudness_still_gets_its_tempo(self):
+        path = self.mp3()
+        tags = ID3(path)
+        tags.add(RVA2(desc="track", channel=1, gain=-3.0, peak=0.9))
+        tags.save(path, v2_version=3)
+        self.assertTrue(fix.write_tags(path, 120, "Rap"))
+        self.assertEqual("120", str(ID3(path)["TBPM"]))
+
+    def test_replaygain_skips_opus_which_has_its_own_loudness_tag(self):
+        path = self.root / "a.opus"
+        sf.write(path, noise(rate=48000), 48000, format="OGG", subtype="OPUS")
+        self.assertFalse(fix.write_replaygain(path, -6.5, 0.98))
+
+    def test_replaygain_already_there_is_seen(self):
+        self.assertTrue(fix.has_replaygain(self.flac(REPLAYGAIN_ALBUM_GAIN="-3.00 dB")))
+        self.assertFalse(fix.has_replaygain(self.root / "gone.flac"))
+
+    def test_replaygain_skips_formats_it_cannot_verify(self):
+        path = self.root / "a.wav"
+        sf.write(path, noise(), 22050)
+        before = path.read_bytes()
+        self.assertFalse(fix.write_replaygain(path, -6.5, 0.98))
+        self.assertEqual(before, path.read_bytes())
 
     def test_no_temporary_file_is_left(self):
         path = self.flac()

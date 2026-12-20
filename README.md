@@ -2,7 +2,7 @@
 
 **A self-hosted web app that turns your Deezer playlists into Navidrome `.m3u8` playlists, matches them against your local library, and downloads what is missing straight from Deezer.**
 
-[![Docker Image Version](https://img.shields.io/badge/version-1.22.1-blue)](https://hub.docker.com/r/catchow/deezer-to-navidrome)
+[![Docker Image Version](https://img.shields.io/badge/version-1.23.0-blue)](https://hub.docker.com/r/catchow/deezer-to-navidrome)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/flask-web%20app-brightgreen)](https://flask.palletsprojects.com/)
 
@@ -78,6 +78,7 @@ Two buttons in the topbar explain the app. **New** keeps the notes of each versi
 - **Match breakdown** - Each track is shown as *In library*, *Missing* or *Not checked*, with filters
 - **Quick scan / Full scan** - Re-check only what is missing, or everything
 - **Manual matching** - **Fix** a track: search your library and pick the right file, or mark it as not in your library
+- **Reorder** - Propose the best order of the whole playlist (tempo, genre, how each track ends against how the next starts, no artist repeating), follow an intensity curve you draw, fill a remaining jump with a track of your library, move tracks by hand, and publish it to Navidrome only when you choose; scans keep it
 - **M3U8 export** - Navidrome-compatible playlists, with a `report.json` and a `missing.txt`
 - **Automation** - Per playlist: scan on an interval (minutes, hours or days) and download what is missing after each scan
 
@@ -804,6 +805,7 @@ The folder and performance variables are read **on first start** to create `conf
 | `METADATA_WORKERS` | `4` | Files Fix missing metadata handles at once; up to your CPU count, about 80 MB of memory each, 2 on a spinning disk |
 | `DOWNLOAD_WORKERS` | `4` | Downloads running at the same time |
 | `AUTO_REFRESH_LIBRARY` | `true` | Index the library by itself once the downloads are over; also in **Settings → Performance** |
+| `WRITE_REPLAYGAIN` | `false` | The sound analysis adds ReplayGain track tags to files that have none, never changing the audio; also in **Settings → Performance** |
 | `DEEZER_ARL` | — | `arl` cookie of a Deezer account, the default one (mixes, release feed, downloads) |
 | `DEEZER_ARL_PREMIUM` | — | `arl` of a Deezer account marked for the downloads |
 | `SECRET_KEY` | random, kept in `secrets.json` | Session signing key |
@@ -885,7 +887,7 @@ The web interface asks for a sign-in. On the first visit, the app asks you to cr
 - **Playlists per user.** A playlist goes to the accounts ticked under **In Navidrome** in its drawer. For each, the app creates a private playlist as that user through the Subsonic API and replaces its content at each update, in place (the playlist keeps its ID in every app). Tracks are found by their path in Navidrome's database (mounted at `/import/navidrome`); without it, by their tags. Tracks Navidrome has not scanned yet are added later, and failures are tried again every 10 minutes. Only playlists the app made itself are ever touched.
 - **The install's account keeps its `.m3u8` files** (owned by Navidrome's first admin) until **Publish as this user…** in Settings: the app publishes its playlists through the API, then removes its own `.m3u8` files and the copies Navidrome imported from them. If Navidrome refuses one, what was made is undone and nothing changes.
 - Playlists added go to the account of the browser, the dashboard shows that account's playlists, and **Delete** takes a shared playlist away from this account only. A deleted playlist also leaves Navidrome: Navidrome keeps a playlist it imported from a `.m3u8` even once the file is gone, so the app removes that copy through the API when the account has its password.
-- **In step with Navidrome.** Every 10 minutes, and when the dashboard opens, the app reads each user's playlists: a playlist of the app deleted there leaves that profile (and the app when no other profile has it), and one renamed there keeps its new name. If every playlist of the app vanishes at once, the app takes it as a reset of Navidrome and publishes them again. **Also in Navidrome** shows, read-only, the playlists the user made by hand there.
+- **In step with Navidrome.** Every 10 minutes, and when the dashboard opens, the app reads each user's playlists: a playlist of the app deleted there leaves that profile (and the app when no other profile has it), and one renamed there keeps its new name. If every playlist of the app vanishes at once, the app takes it as a reset of Navidrome and publishes them again. **Also in Navidrome** shows the playlists the user made by hand there; the app changes only their order, when the user publishes one with Reorder.
 - Each account chooses its Deezer account under **Deezer account** in its form: see below.
 - Each profile has its own listening history and its own Made for you: see [Histories per profile](#histories-per-profile) and [Made for you per profile](#made-for-you-per-profile).
 
@@ -1044,7 +1046,8 @@ The API the Android app uses, described in [`docs/api/openapi.yaml`](docs/api/op
 | `/api/v1/playlists/<id>/scan`, `/download-missing`, `/publish` | POST | Scan it, download what it misses (tasks); publish it again |
 | `/api/v1/playlists/<id>/match`, `/source-match` | POST | Fix a match by hand; pick the Deezer track of an imported one |
 | `/api/v1/playlists/<id>/accounts`, `/automation` | PUT | The accounts it goes to; its schedule |
-| `/api/v1/navidrome/playlists/<account>/<id>` | GET | A playlist made in Navidrome, read-only |
+| `/api/v1/navidrome/playlists/<account>/<id>` | GET | A playlist made in Navidrome |
+| `/api/v1/navidrome/playlists/<account>/<id>/order[/propose\|draft\|publish\|discard\|reset\|genre\|curve\|suggestions\|fill]` | GET, POST | Reorder a playlist made in Navidrome |
 | `/api/v1/releases`, `/releases/refresh`, `/releases/mute` | GET/POST | The profile's release feed |
 | `/api/v1/deezer/mixes`, `/deezer/mixes/follow` | GET/POST | Deezer's mixes for the profile; follow one |
 | `/api/v1/search`, `/search/album/<id>`, `/search/artist/<id>`, `/preview/<id>` | GET | Deezer search, details and 30-second previews |
@@ -1227,6 +1230,7 @@ Every build is signed with one key, so each version installs over the previous o
 The build runs in Docker (`android/Dockerfile`), the same in Jenkins and on a PC, and writes `dist/android/deezer-to-navidrome.apk` with `app.json`. `docker build .` then puts them in the image.
 
 - **On Windows:** `powershell -File android\scripts\build-apk.ps1`, with the saved key.
+- **On Linux, with the saved key:** `bash android/scripts/build-apk-local.sh`. The key is `~/.d2n-android/release.jks`; its password is read from the desktop's keyring, saved there once with `secret-tool store --label="D2N Android keystore" service d2n-android key keystore-password`.
 - **Elsewhere:** `D2N_KEYSTORE_FILE=… D2N_KEYSTORE_PASSWORD=… android/scripts/build-apk.sh`.
 
 `android/README.md` covers working on the app itself: the local SDK, the tests and the emulator.

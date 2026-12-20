@@ -35,6 +35,7 @@
         <tr><td><b>Download threads</b></td><td>Tracks fetched from Deezer at the same time. Deezer throttles the requests, so a low number is safer</td></tr>
         <tr><td><b>Fix missing metadata threads</b></td><td>Files handled at the same time. Up to the CPU cores given to the container, about 80 MB of memory each, and 2 on a spinning disk. Files that still need a genre are limited by Deezer's rate, whatever the number of threads</td></tr>
         <tr><td><b>Playlist matching threads</b></td><td>Set it to the number of CPU cores given to the container</td></tr>
+        <tr><td><b>Write ReplayGain tags</b></td><td>Off by default. On, the sound analysis of the library also measures how loud each file sounds (EBU R128) and adds ReplayGain track tags to the ones that have none: only the tags change, never the audio, and a file with loudness tags of its own is left as it is. Navidrome reads them at its next scan; set ReplayGain to <i>Track</i> in Feishin and in Symfonium, and every track plays at the same loudness. m4a, Opus (it has its own loudness tag) and surround files are left as they are</td></tr>
       </tbody>
     </table>
   </div>

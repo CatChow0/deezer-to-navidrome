@@ -21,7 +21,7 @@ def _profile():
 def _only_yours():
     """A playlist, or a profile's Navidrome covers, of your own profiles only."""
     args = request.view_args or {}
-    if request.endpoint in ("api_v1.navidrome_cover", "api_v1.navidrome_playlist"):
+    if request.endpoint == "api_v1.navidrome_cover" or str(request.endpoint).startswith("api_v1.navidrome_playlist"):
         return made_in_navidrome.profile_refused(args.get("account_id"))
     return web.playlist_refused(args.get("playlist_id"))
 
@@ -129,5 +129,28 @@ expose("/playlists/<playlist_id>/source-match", web.source_match_route, ("POST",
 expose("/playlists/<playlist_id>/publish", web.publish_now_route, ("POST",), name="playlist_publish")
 expose("/covers/<path:filename>", system.serve_cover, name="covers")
 
+# The order Navidrome plays a playlist in: a draft to edit, published by nothing but
+# /publish. The same routes as the playlist drawer of the web page.
+expose("/playlists/<playlist_id>/order", web.order_read, name="playlist_order")
+expose("/playlists/<playlist_id>/order/propose", web.order_propose, ("POST",), name="playlist_order_propose")
+expose("/playlists/<playlist_id>/order/draft", web.order_draft, ("POST",), name="playlist_order_draft")
+expose("/playlists/<playlist_id>/order/publish", web.order_publish, ("POST",), name="playlist_order_publish")
+expose("/playlists/<playlist_id>/order/discard", web.order_discard, ("POST",), name="playlist_order_discard")
+expose("/playlists/<playlist_id>/order/reset", web.order_reset, ("POST",), name="playlist_order_reset")
+expose("/playlists/<playlist_id>/order/curve", web.order_curve, ("POST",), name="playlist_order_curve")
+expose("/playlists/<playlist_id>/order/genre", web.order_genre, ("POST",), name="playlist_order_genre")
+expose("/playlists/<playlist_id>/order/suggestions", web.order_suggestions, name="playlist_order_suggestions")
+expose("/playlists/<playlist_id>/order/fill", web.order_fill, ("POST",), name="playlist_order_fill")
+
 expose("/navidrome/playlists/<account_id>/<navidrome_id>", made_in_navidrome.playlist, name="navidrome_playlist")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order", made_in_navidrome.order_read, name="navidrome_playlist_order")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/propose", made_in_navidrome.order_propose, ("POST",), name="navidrome_playlist_order_propose")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/draft", made_in_navidrome.order_draft, ("POST",), name="navidrome_playlist_order_draft")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/publish", made_in_navidrome.order_publish, ("POST",), name="navidrome_playlist_order_publish")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/discard", made_in_navidrome.order_discard, ("POST",), name="navidrome_playlist_order_discard")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/reset", made_in_navidrome.order_reset, ("POST",), name="navidrome_playlist_order_reset")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/genre", made_in_navidrome.order_genre, ("POST",), name="navidrome_playlist_order_genre")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/curve", made_in_navidrome.order_curve, ("POST",), name="navidrome_playlist_order_curve")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/suggestions", made_in_navidrome.order_suggestions, name="navidrome_playlist_order_suggestions")
+expose("/navidrome/playlists/<account_id>/<navidrome_id>/order/fill", made_in_navidrome.order_fill, ("POST",), name="navidrome_playlist_order_fill")
 expose("/navidrome/cover/<account_id>/<path:cover_id>", made_in_navidrome.cover, name="navidrome_cover")

@@ -2,7 +2,7 @@
 
 **Turn your Deezer playlists into Navidrome `.m3u8` playlists, match them against your local library, and download what is missing straight from Deezer.**
 
-[![Version](https://img.shields.io/badge/version-1.22.1-blue)](https://hub.docker.com/r/catchow/deezer-to-navidrome)
+[![Version](https://img.shields.io/badge/version-1.23.0-blue)](https://hub.docker.com/r/catchow/deezer-to-navidrome)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/flask-web%20app-brightgreen)](https://flask.palletsprojects.com/)
 [![GitHub](https://img.shields.io/badge/GitHub-source%20%26%20full%20docs-black)](https://github.com/CatChow0/deezer-to-navidrome)
@@ -26,6 +26,7 @@ The **New** button keeps the notes of each version, and **Help** is a full guide
 - **Release feed** — new albums, EPs and singles of your favorite Deezer artists, with what you already own
 - **Library check** — see which tracks, albums and artists you own while browsing Deezer
 - **Manual matching** — fix a wrong match by picking the file yourself
+- **Reorder** — the smoothest play order by tempo, genre and sound, an intensity curve to follow, jumps filled from your library, published to Navidrome when you choose
 - Finds library duplicates (remix, live, remaster…) and quarantines or deletes them
 - **Made for you** — Daily Mix, Daily Mix+ and Discover from what you listen to, with a quarantine for what they download
 - **Several Navidrome users and Deezer accounts** — each user gets their own playlists (through Navidrome's API), history, recaps and mixes
@@ -142,6 +143,7 @@ The **Stats** tab keeps its own play history in `stats.db`, one per Navidrome ac
 | `METADATA_WORKERS` | `4` | Files Fix missing metadata handles at once. Up to your CPU count, 2 on a spinning disk |
 | `DOWNLOAD_WORKERS` | `4` | Downloads at the same time |
 | `AUTO_REFRESH_LIBRARY` | `true` | Index the library by itself once the downloads are over |
+| `WRITE_REPLAYGAIN` | `false` | The sound analysis adds ReplayGain track tags to files that have none (never changes the audio) |
 | `DEEZER_ARL` | — | Cookie of a Deezer account, the default one (downloads, mixes, release feed) |
 | `DEEZER_ARL_PREMIUM` | — | Cookie of a Deezer account marked for the downloads |
 | `SECRET_KEY` | random, kept in `secrets.json` | Session key |

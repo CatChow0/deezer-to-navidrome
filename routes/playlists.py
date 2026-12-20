@@ -7,12 +7,13 @@ from core.config import (
     create_task,
     delete_playlist_cache,
     load_config,
+    load_preview_state,
     push_task_event,
     push_task_row_update,
     get_preview_state,
     whats_new_state,
 )
-from core import deezer_dl
+from core import deezer_dl, organise
 from core.download_queue import enqueue_download
 from core.deezer import (
     playlist_title,
@@ -95,7 +96,13 @@ def dashboard_playlists(account):
                      for p in playlists]
         handmade = publish.handmade(account)
         publish.sync_soon(account)
+    saved = load_preview_state()
+    playlists = [{**p, "order_state": _order_state(organise.arrangement_of(saved.get(str(p["id"]))))} for p in playlists]
     return playlists, handmade
+
+
+def _order_state(arrangement) -> str:
+    return "draft" if arrangement.get("draft") else "published" if arrangement.get("keys") else "deezer"
 
 
 def render_app(view):
@@ -513,3 +520,299 @@ def download_missing_start(playlist_id: str):
 
     threading.Thread(target=runner, daemon=True).start()
     return jsonify({"task_id": task_id, "total": len(missing_rows)})
+
+
+# --- The order Navidrome plays a playlist in ---------------------------------
+# A proposal and every edit only change the draft; publish is the one step that
+# reaches Navidrome (see core/organise.py for what is saved).
+
+_PROPOSING = set()
+_PROPOSING_LOCK = threading.Lock()
+
+
+def _order_writer(playlist_id):
+    """An order is published for every account that has this playlist, so only its
+    first profile's owner may change it (the same rule as auto-download)."""
+    owner = accounts_for(playlist_id)[:1]
+    if owner and owner[0] not in account_context.own_profiles(g.get("user")):
+        return refused("This playlist belongs to another account: its owner chooses its order.")
+    return None
+
+
+def _unique(tracks) -> list:
+    """A track the playlist has twice is one line: it moves as one."""
+    return list({track["key"]: track for track in reversed(tracks)}.values())[::-1]
+
+
+def _shown_tracks(rows, arrangement) -> tuple:
+    """(the order on screen: the draft, else the published one, else Deezer's; Deezer's order)."""
+    features, added = arrangement.get("features") or {}, arrangement.get("added") or {}
+    genre = arrangement.get("genre") is not False
+    deezer = _unique(organise.as_tracks(organise.ordered_rows(rows, organise.deezer_keys(rows)), features, genre))
+    shown = arrangement.get("draft") or arrangement.get("keys")
+    tracks = _unique(organise.as_tracks(organise.ordered_rows(rows, shown, added), features, genre)) if shown else deezer
+    return tracks, deezer
+
+
+def _order_payload(playlist_id, preview, arrangement) -> dict:
+    """What the drawer and the app show: the draft if there is one, else the published
+    order, else Deezer's; its seams; how rough it is next to Deezer's order; the curve."""
+    tracks, deezer = _shown_tracks(preview["rows"], arrangement)
+    with _PROPOSING_LOCK:
+        proposing = playlist_id in _PROPOSING
+    return {"ok": True, **organise.view(tracks, deezer, _order_state(arrangement), curve=arrangement.get("curve"),
+                                        playlist_id=playlist_id, source="deezer", proposing=proposing,
+                                        genre=arrangement.get("genre") is not False, can_reset=bool(arrangement.get("keys")),
+                                        can_edit=_order_writer(playlist_id) is None)}
+
+
+def _kept_added(saved, keys) -> dict:
+    """The tracks filled in that an order still holds (the others are forgotten)."""
+    return {key: entry for key, entry in (saved.get("added") or {}).items() if key in set(keys or [])}
+
+
+def _order_answer(playlist_id, change=None, after=None):
+    """Applies `change` to the saved arrangement (under the lock), runs `after` once it
+    is saved, and answers with the new picture. `change` may raise PlaylistError:
+    nothing is saved, 400."""
+    try:
+        preview = build_playlist_preview(playlist_id)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    try:
+        arrangement = (organise.change_arrangement(playlist_id, lambda saved: change(saved, preview["rows"]))
+                       if change else organise.read_arrangement(playlist_id))
+    except PlaylistError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    if after:
+        after()
+    return jsonify(_order_payload(playlist_id, preview, arrangement))
+
+
+def _publish_order(playlist_id):
+    """Sends the published order to Navidrome; the rows are reordered by publish."""
+    preview = build_playlist_preview(playlist_id)
+    publish.publish(playlist_id, preview.get("playlist_title") or playlist_title(playlist_id), preview["rows"])
+
+
+@playlists_bp.get("/playlist/<playlist_id>/order")
+def order_read(playlist_id):
+    return _order_answer(playlist_id)
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/propose")
+def order_propose(playlist_id):
+    """Reads the tempo and the genre of every track (the slow part, from local sources
+    only), and saves the smoothest order as the draft. Nothing is published."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+    replace = bool((request.get_json(silent=True) or {}).get("replace"))
+    if organise.read_arrangement(playlist_id).get("draft") and not replace:
+        return jsonify({"ok": False, "error": "A draft is waiting: publish or discard it, or replace it.",
+                        "draft": True}), 409
+    with _PROPOSING_LOCK:
+        if playlist_id in _PROPOSING:
+            return jsonify({"ok": False, "error": "An order is already being proposed for this playlist."}), 409
+        _PROPOSING.add(playlist_id)
+    title = playlist_title(playlist_id)
+    task_id = create_task(f"Reorder: {title}", kind="organise", playlist_id=playlist_id)
+
+    def on_progress(done, total, row):
+        push_task_event(task_id, f"Reading {done}/{total}: {row.get('deezer_name') or row.get('deezer_title') or ''}",
+                        stage="features", progress=round(done / max(1, total) * 90))
+
+    def runner():
+        try:
+            rows = build_playlist_preview(playlist_id)["rows"]
+            features = organise.gather_features(rows, progress=on_progress)
+            push_task_event(task_id, "Looking for the smoothest order", stage="order", progress=92)
+            wanted = organise.read_arrangement(playlist_id)
+            _, deezer = _shown_tracks(rows, {"features": features, "genre": wanted.get("genre")})
+            order = organise.best_order(deezer, wanted.get("curve"))
+            kept = []
+
+            def save(saved):
+                # A draft made while this ran is the owner's: it is not replaced unasked.
+                if saved.get("draft") and not replace:
+                    kept.append(True)
+                    return {**saved, "features": features}
+                return {**saved, "features": features, "draft": order}
+
+            organise.change_arrangement(playlist_id, save)
+            message = ("Your draft was kept: propose again to replace it" if kept
+                       else f"An order is proposed for {len(order)} tracks: review it, then publish it")
+            push_task_event(task_id, message, stage="done", progress=100, done=True)
+        except Exception as e:
+            push_task_event(task_id, f"Reorder error: {e}", stage="error", done=True, error=True)
+        finally:
+            with _PROPOSING_LOCK:
+                _PROPOSING.discard(playlist_id)
+
+    threading.Thread(target=runner, daemon=True).start()
+    return jsonify({"task_id": task_id})
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/draft")
+def order_draft(playlist_id):
+    """The whole draft at once: `keys`, every track of the playlist exactly once."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+    keys = (request.get_json(silent=True) or {}).get("keys")
+    if not isinstance(keys, list) or not all(isinstance(key, str) for key in keys):
+        return jsonify({"ok": False, "error": "keys must be a list of track keys"}), 400
+
+    def change(saved, rows):
+        deezer = organise.deezer_keys(rows)
+        filled = [key for key in keys if key.startswith("f:")]
+        if (sorted(key for key in keys if not key.startswith("f:")) != sorted(deezer)
+                or len(set(filled)) != len(filled) or not set(filled) <= set(saved.get("added") or {})):
+            raise PlaylistError("The order must hold every track of the playlist exactly once: reload it.")
+        # A track filled in and left out of the draft is gone, unless the published order holds it.
+        return {**saved, "draft": keys, "added": _kept_added(saved, set(keys) | set(saved.get("keys") or []))}
+
+    return _order_answer(playlist_id, change)
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/publish")
+def order_publish(playlist_id):
+    """The draft becomes the order Navidrome plays."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+
+    def change(saved, rows):
+        if not saved.get("draft"):
+            raise PlaylistError("Nothing to publish: propose or change the order first.")
+        keys = organise.reconcile(saved["draft"], organise.present_keys(rows, saved.get("added")))
+        keys = [key for key in keys if not key.startswith("f:") or key in set(saved["draft"])]
+        return {**{k: v for k, v in saved.items() if k != "draft"}, "keys": keys, "added": _kept_added(saved, keys)}
+
+    return _order_answer(playlist_id, change, after=lambda: _publish_order(playlist_id))
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/discard")
+def order_discard(playlist_id):
+    """Drops the draft: the published order (or Deezer's) stays as it was."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+    return _order_answer(playlist_id, lambda saved, rows: {
+        **{k: v for k, v in saved.items() if k != "draft"}, "added": _kept_added(saved, saved.get("keys"))})
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/reset")
+def order_reset(playlist_id):
+    """Back to Deezer's order, in the app and in Navidrome. What is known about the
+    tracks is kept, so a new proposal does not read them again."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+    return _order_answer(playlist_id, lambda saved, rows: {"features": saved.get("features") or {},
+                                                           "curve": saved.get("curve"),
+                                                           "genre": saved.get("genre")},
+                         after=lambda: _publish_order(playlist_id))
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/curve")
+def order_curve(playlist_id):
+    """The intensity the owner wants along the playlist, for the next proposal:
+    `points`, 5 numbers from 0 to 1, or null for none (smooth transitions only)."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+    curve = _curve_from(request.get_json(silent=True) or {})
+    if curve is False:
+        return jsonify({"ok": False, "error": "points must be 5 numbers from 0 to 1, or null"}), 400
+    return _order_answer(playlist_id, lambda saved, rows: {**saved, "curve": curve})
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/genre")
+def order_genre(playlist_id):
+    """Whether the genre counts (`enabled`), in the next proposal and in what makes a jump."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+    enabled = (request.get_json(silent=True) or {}).get("enabled")
+    if not isinstance(enabled, bool):
+        return jsonify({"ok": False, "error": "enabled must be true or false"}), 400
+    return _order_answer(playlist_id, lambda saved, rows: {**saved, "genre": enabled})
+
+
+def _curve_from(body):
+    """The curve a request asks for: None for none, False when it is not one."""
+    points, preset = body.get("points"), str(body.get("preset") or "custom")[:20]
+    if points is None:
+        return None
+    return {"preset": preset, "points": [float(y) for y in points]} if organise.valid_points(points) else False
+
+
+_SUGGESTIONS = {}            # (playlist, its order) -> what was found, while that order stays on screen
+_SUGGESTIONS_LOCK = threading.Lock()
+
+
+def _suggestions_for(cache_key, tracks) -> dict:
+    now = time.time()
+    cache_key = (*cache_key, any(t.get("genre_off") for t in tracks))
+    with _SUGGESTIONS_LOCK:
+        at, found = _SUGGESTIONS.get(cache_key, (0, None))
+        if found is not None and now - at < organise.CANDIDATES_FOR and at >= organise.candidates_forgotten_at():
+            return found
+    found = organise.fill_suggestions(tracks, organise.library_candidates())
+    with _SUGGESTIONS_LOCK:
+        if len(_SUGGESTIONS) > 50:
+            _SUGGESTIONS.clear()
+        _SUGGESTIONS[cache_key] = (now, found)
+    return found
+
+
+def _suggestions_answer(cache_key, tracks):
+    found = _suggestions_for(cache_key, tracks)
+    return jsonify({"ok": True, "suggestions": [organise.suggestion_view(after, c) for after, c in found.items()],
+                    "sound": organise.sound_status()})
+
+
+@playlists_bp.get("/playlist/<playlist_id>/order/suggestions")
+def order_suggestions(playlist_id):
+    """Tracks of your library that bridge the jumps left in the order on screen."""
+    try:
+        rows = build_playlist_preview(playlist_id)["rows"]
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    tracks, _ = _shown_tracks(rows, organise.read_arrangement(playlist_id))
+    return _suggestions_answer(("deezer", playlist_id, tuple(t["key"] for t in tracks)), tracks)
+
+
+@playlists_bp.post("/playlist/<playlist_id>/order/fill")
+def order_fill(playlist_id):
+    """Puts a suggested track of the library right after `after` in the draft (`key`,
+    as the suggestions give it), or every suggestion at once with `all`."""
+    writer = _order_writer(playlist_id)
+    if writer:
+        return writer
+    body = request.get_json(silent=True) or {}
+    try:
+        rows = build_playlist_preview(playlist_id)["rows"]
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    tracks, _ = _shown_tracks(rows, organise.read_arrangement(playlist_id))
+    found = _suggestions_for(("deezer", playlist_id, tuple(t["key"] for t in tracks)), tracks)
+    # Only what the server itself suggested: a request never names a file.
+    wanted = found if body.get("all") else {after: c for after, c in found.items()
+                                            if after == body.get("after") and c["key"] == body.get("key")}
+    if not wanted:
+        return jsonify({"ok": False, "error": "That suggestion is gone: the order changed. Look again."}), 409
+
+    def change(saved, rows):
+        order = [t["key"] for t in _shown_tracks(rows, saved)[0]]
+        added, features = dict(saved.get("added") or {}), dict(saved.get("features") or {})
+        for after, candidate in wanted.items():
+            if after in order and candidate["key"] not in order:
+                order.insert(order.index(after) + 1, candidate["key"])
+                added[candidate["key"]] = {k: candidate.get(k) for k in ("path", "artist", "title", "album")}
+                features[candidate["key"]] = {"bpm": candidate.get("bpm"), "genre": candidate.get("genre"),
+                                              "sound": candidate.get("sound"), "at": int(time.time())}
+        return {**saved, "draft": order, "added": added, "features": features}
+
+    return _order_answer(playlist_id, change)

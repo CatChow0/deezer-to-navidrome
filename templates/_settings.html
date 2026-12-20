@@ -165,6 +165,14 @@
             </select>
             <small>Indexes the new files once the download list is empty, not after each track.</small>
           </label>
+          <label class="form-field">
+            <span>Write ReplayGain tags</span>
+            <select name="write_replaygain">
+              <option value="false" {% if not config.write_replaygain %}selected{% endif %}>Off (default)</option>
+              <option value="true" {% if config.write_replaygain %}selected{% endif %}>On: the sound analysis adds them to files that have none</option>
+            </select>
+            <small>Players like Feishin and Symfonium then play every track at the same loudness. Only the tags change, never the audio.</small>
+          </label>
         </div>
       </section>
     </div>
