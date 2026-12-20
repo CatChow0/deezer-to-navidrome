@@ -47,7 +47,7 @@ Current AndroidX compiles against Android 17, so the build uses platform 37 (it 
 A release build needs the signing key; without it, Gradle stops with "No signing key". The scripts pass it:
 
 - `scripts/new-keystore.ps1` (or `.sh`) creates the key once, in `%USERPROFILE%\.d2n-android\`. Back it up with its password: phones can only update the app with this same key.
-- `scripts/build-apk.ps1` (Windows, with the saved key) or `scripts/build-apk.sh` (with `D2N_KEYSTORE_FILE` and `D2N_KEYSTORE_PASSWORD`) builds and signs the app in Docker, as Jenkins does, into `../dist/android/`.
+- `scripts/build-apk.ps1` (Windows, with the saved key), `scripts/build-apk-local.sh` (Linux, the key in `~/.d2n-android/`, its password in the keyring through `secret-tool`) or `scripts/build-apk.sh` (with `D2N_KEYSTORE_FILE` and `D2N_KEYSTORE_PASSWORD`) builds and signs the app in Docker, as Jenkins does, into `../dist/android/`.
 
 `D2N_VERSION=1.18.1 scripts/build-apk.sh` builds another version than `VERSION`: only for testing updates.
 

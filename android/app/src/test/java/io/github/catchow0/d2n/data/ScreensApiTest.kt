@@ -194,6 +194,66 @@ class ScreensApiTest {
     }
 
     @Test
+    fun `reorder reads the draft and sends the whole order`() = runBlocking {
+        answer(fixture("playlist_order.json"))
+        val order = apiCall { api.playlistOrder("908622995") }
+        assertEquals("draft", order.state)
+        assertEquals(listOf("t:3135556", "t:67238735", "t:1109731"), order.tracks.map { it.key })
+        assertNull(order.tracks[2].bpm)
+        assertEquals(listOf("smooth", "rough"), order.seams.map { it.label })
+        assertEquals(1, order.summary.current.rough)
+        assertEquals(2, order.summary.original.rough)
+        assertTrue(order.canEdit)
+        sent()
+
+        answer(fixture("playlist_order.json"))
+        apiCall { api.saveOrderDraft("908622995", DraftRequest(listOf("t:1109731", "t:3135556", "t:67238735"))) }
+        assertEquals("POST /d2n/api/v1/playlists/908622995/order/draft" to """{"keys":["t:1109731","t:3135556","t:67238735"]}""", sent())
+        answer("""{"task_id":"t1"}""")
+        apiCall { api.proposeOrder("908622995", ProposeRequest(replace = true)) }
+        assertEquals("POST /d2n/api/v1/playlists/908622995/order/propose" to """{"replace":true}""", sent())
+        answer("""{"suggestions":[{"after":"t:1109731","key":"f:abc123","name":"Bonobo - Kerala","bpm":122.0}],"sound":{"analyzed":12,"total":40}}""")
+        val found = apiCall { api.orderSuggestions("908622995") }
+        assertEquals("f:abc123", found.suggestions.single().key)
+        assertEquals(12, found.sound.analyzed)
+        assertEquals("GET /d2n/api/v1/playlists/908622995/order/suggestions", sent().first)
+        answer("""{"ok":true,"task_id":"t3"}""")
+        assertEquals("t3", apiCall { api.analyseLibrarySound() }.taskId)
+        assertEquals("POST /d2n/api/v1/library/sound/analyse", sent().first)
+        answer("""{"source":"deezer","state":"draft","tracks":[{"key":"t:1109731"},{"key":"f:abc123","added":true,"energy_in":0.4,"energy_out":0.6,"level":0.7}]}""")
+        val filled = apiCall { api.fillOrder("908622995", FillRequest(after = "t:1109731", key = "f:abc123")) }
+        assertTrue(filled.tracks.last().added)
+        assertEquals(0.6, filled.tracks.last().energyOut)
+        assertEquals(0.7, filled.tracks.last().level)
+        assertEquals("POST /d2n/api/v1/playlists/908622995/order/fill" to """{"after":"t:1109731","key":"f:abc123"}""", sent())
+    }
+
+    @Test
+    fun `a playlist made in Navidrome is reordered under its account`() = runBlocking {
+        answer("""{"task_id":"t2"}""")
+        val started = apiCall { api.proposeNavidromeOrder("nd1", "pl-7", ProposeRequest(replace = false)) }
+        assertEquals("t2", started.taskId)
+        assertEquals("POST /d2n/api/v1/navidrome/playlists/nd1/pl-7/order/propose" to """{"replace":false}""", sent())
+        answer("""{"source":"navidrome","state":"draft","curve":{"preset":"build","points":[0.2,0.35,0.5,0.7,0.9]}}""")
+        val order = apiCall { api.saveNavidromeOrderCurve("nd1", "pl-7", CurveRequest("build", listOf(0.2, 0.35, 0.5, 0.7, 0.9))) }
+        assertEquals("build", order.curve?.preset)
+        assertEquals("POST /d2n/api/v1/navidrome/playlists/nd1/pl-7/order/curve" to """{"preset":"build","points":[0.2,0.35,0.5,0.7,0.9]}""", sent())
+        answer("""{"source":"navidrome","state":"navidrome"}""")
+        val published = apiCall { api.publishNavidromeOrder("nd1", "pl-7") }
+        assertTrue(published.genre)
+        assertEquals("POST /d2n/api/v1/navidrome/playlists/nd1/pl-7/order/publish", sent().first)
+        answer("""{"source":"navidrome","state":"navidrome","genre":false,"can_reset":true,"tracks":[{"key":"s:a#1","intensity":52}],"scale":{"low":31.7,"high":66.7,"jump":18,"shift":7}}""")
+        val genreOff = apiCall { api.saveNavidromeOrderGenre("nd1", "pl-7", GenreRequest(false)) }
+        assertTrue(genreOff.canReset && !genreOff.genre)
+        assertEquals(52, genreOff.tracks.single().intensity)
+        assertEquals(31.7, genreOff.scale?.low)
+        assertEquals("POST /d2n/api/v1/navidrome/playlists/nd1/pl-7/order/genre" to """{"enabled":false}""", sent())
+        answer("""{"source":"navidrome","state":"navidrome"}""")
+        apiCall { api.resetNavidromeOrder("nd1", "pl-7") }
+        assertEquals("POST /d2n/api/v1/navidrome/playlists/nd1/pl-7/order/reset", sent().first)
+    }
+
+    @Test
     fun `an error answer keeps the server's message`() {
         answer("""{"error":{"code":"invalid","message":"Scan this playlist first"}}""", code = 400)
         val failure = runCatching { runBlocking { apiCall { api.publishPlaylist("908622995") } } }.exceptionOrNull()

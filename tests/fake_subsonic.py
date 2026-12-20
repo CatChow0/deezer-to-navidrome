@@ -43,9 +43,9 @@ class FakeSubsonic:
     def add_user(self, name, password, admin=False, api_key=None, folders=(1,)):
         self.users[name] = {"password": password, "admin": admin, "api_key": api_key, "folders": list(folders)}
 
-    def add_song(self, song_id, title, artist, album="Album", path="", folder=1, duration=200):
+    def add_song(self, song_id, title, artist, album="Album", path="", folder=1, duration=200, bpm=None, genre=None):
         self.songs[str(song_id)] = {"id": str(song_id), "title": title, "artist": artist, "album": album,
-                                    "path": path, "folder": folder, "duration": duration}
+                                    "path": path, "folder": folder, "duration": duration, "bpm": bpm, "genre": genre}
 
     # --- Running -----------------------------------------------------------------
 
@@ -113,8 +113,11 @@ class FakeSubsonic:
 
     def _song(self, song_id):
         song = self.songs[song_id]
-        return {"id": song["id"], "title": song["title"], "artist": song["artist"], "album": song["album"],
+        view = {"id": song["id"], "title": song["title"], "artist": song["artist"], "album": song["album"],
                 "path": song["path"], "duration": song["duration"], "isDir": False}
+        # As Navidrome: the tempo and the genre only when the tags have them.
+        view.update({key: song[key] for key in ("bpm", "genre") if song.get(key)})
+        return view
 
     def _visible(self, user, song_id):
         song = self.songs.get(song_id)

@@ -24,6 +24,13 @@ _AUTHELIA_BYPASS = [
 ]
 
 RELEASES = [
+    {"version": "1.23.0", "date": "2026-12-05", "title": "Reorder: a playlist in a smoother order",
+     "highlights": [
+         "Reorder proposes the best order of the whole playlist, matching how each track ends to how the next starts.",
+         "Draw an intensity curve to follow, and fill a jump with a track from your library; all stays a draft until you publish.",
+         "Playlists you made in Navidrome can be reordered too; the Android app has the same screen.",
+     ],
+     "actions": []},
     {"version": "1.22.1", "date": "2026-11-18", "title": "Tests run in the build, with their graph",
      "highlights": [
          "Every build now runs the Python tests before an image can be published.",

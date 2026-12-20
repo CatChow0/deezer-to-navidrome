@@ -588,13 +588,170 @@ paths:
         "409": {$ref: "#/components/responses/Error"}
   /api/v1/navidrome/playlists/{account_id}/{navidrome_id}:
     get:
-      summary: The tracks of a playlist its user made in Navidrome (read-only)
+      summary: The tracks of a playlist its user made in Navidrome
       parameters:
         - {$ref: "#/components/parameters/AccountId"}
         - {name: navidrome_id, in: path, required: true, schema: {type: string}}
       responses:
         "200": {$ref: "#/components/responses/Object"}
         "404": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order:
+    get:
+      summary: The order of a playlist made in Navidrome, its draft if one is waiting
+      description: >
+        The same answer as a Deezer playlist's order, with `source` navidrome and `state` navidrome (the
+        order Navidrome plays) or draft. Tempo and genre are the ones Navidrome read in the tags. A song
+        twice in the playlist is two keys (s:<song ID>#<n>). Writes nothing.
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/propose:
+    post:
+      summary: Listen to the songs' files and save the smoothest order as the draft; nothing changes in Navidrome
+      description: A task. 409 when a draft is waiting, unless `replace` is true.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                replace: {type: boolean, description: replace the draft that is waiting}
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Task"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/draft:
+    post:
+      summary: Save the whole draft
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keys:
+                  type: array
+                  items: {type: string}
+                  description: every track key of the order, each exactly once
+              required: [keys]
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/publish:
+    post:
+      summary: Write the draft's order to the playlist in Navidrome, in place
+      description: >
+        409 when the playlist changed in Navidrome since: nothing is written, the draft is fitted to it
+        for another review. 502 when Navidrome refuses.
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/discard:
+    post:
+      summary: Drop the draft; Navidrome's order stays
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/reset:
+    post:
+      summary: Put a playlist made in Navidrome back as it was before its first reorder
+      description: >
+        Its original order, without the tracks filled in. A song removed in Navidrome since stays out, one
+        added there since goes last. Possible when the order's `can_reset` is true.
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/genre:
+    post:
+      summary: Whether the genre counts in this playlist's order (made in Navidrome)
+      description: >
+        Used by the next proposal, and by what makes a transition a jump. Nothing is proposed nor published.
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/curve:
+    post:
+      summary: Save the intensity curve the next proposal follows (made in Navidrome)
+      description: >
+        `points`, 5 numbers from 0 to 1 spread evenly from the first track to the last, or null for no
+        curve (smooth transitions only). `preset` names it (build, peak, wind_down, custom). Nothing is
+        proposed nor published.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                points: {type: [array, "null"], items: {type: number}, minItems: 5, maxItems: 5}
+                preset: {type: string}
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/suggestions:
+    get:
+      summary: Tracks of the library that bridge the jumps left in the order on screen (made in Navidrome)
+      description: >
+        `suggestions`, one per rough seam at most: `after` (the key of the track it goes after), its `key`
+        and what it is. `sound` says how much of the library has been listened to so far. Writes nothing.
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+  /api/v1/navidrome/playlists/{account_id}/{navidrome_id}/order/fill:
+    post:
+      summary: Put a suggested track of the library into the draft (made in Navidrome)
+      description: >
+        `after` and `key` as the suggestions give them, or `all` for every suggestion. Only what the server
+        suggested can be filled in. 409 when the suggestion is gone (the order changed).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                after: {type: string}
+                key: {type: string}
+                all: {type: boolean}
+      parameters:
+        - {$ref: "#/components/parameters/AccountId"}
+        - {name: navidrome_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/navidrome/cover/{account_id}/{cover_id}:
     get:
       summary: The cover of a playlist made in Navidrome
@@ -786,6 +943,12 @@ paths:
       summary: Fix missing metadata (tempo, genre), then keep doing it for new files
       responses:
         "200": {$ref: "#/components/responses/Task"}
+  /api/v1/library/sound/analyse:
+    post:
+      summary: Listen to the whole library now, for Reorder's Fill in; joins the analysis already running
+      responses:
+        "200": {$ref: "#/components/responses/Task"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/library/metadata/undo:
     post:
       summary: Undo the metadata fix
@@ -1193,6 +1356,137 @@ paths:
       parameters: [{$ref: "#/components/parameters/PlaylistId"}]
       responses:
         "200": {$ref: "#/components/responses/Object"}
+  /api/v1/playlists/{playlist_id}/order:
+    get:
+      summary: The order of a playlist, its draft if one is waiting
+      description: >
+        `state` is deezer (Deezer's order), draft (an order not published yet) or published (the order
+        Navidrome plays). `tracks` are in the draft's order if there is one, else the published one, else
+        Deezer's, each with its key, tempo and genre when known. `seams` say how each join holds (`label`:
+        smooth, ok, rough or unknown); `summary` counts the rough seams of this order (`current`) and of
+        Deezer's (`original`). `source` is deezer.
+        `can_edit` is false when another account owns the playlist. Writes nothing.
+      parameters: [{$ref: "#/components/parameters/PlaylistId"}]
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+  /api/v1/playlists/{playlist_id}/order/propose:
+    post:
+      summary: Read the tempo, the genre and the sound of every track and save the smoothest order as the draft
+      description: >
+        A task. Local sources only; nothing is published. The order is the best found for the whole playlist,
+        following the saved intensity curve if there is one. 409 when a draft is waiting, unless `replace` is true.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                replace: {type: boolean, description: replace the draft that is waiting}
+      parameters: [{$ref: "#/components/parameters/PlaylistId"}]
+      responses:
+        "200": {$ref: "#/components/responses/Task"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/playlists/{playlist_id}/order/draft:
+    post:
+      summary: Save the whole draft
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keys:
+                  type: array
+                  items: {type: string}
+                  description: every track key of the order (t:<Deezer track ID> or n:<number>), each exactly once
+              required: [keys]
+      parameters: [{$ref: "#/components/parameters/PlaylistId"}]
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/playlists/{playlist_id}/order/publish:
+    post:
+      summary: Make the draft the order Navidrome plays, and publish it
+      parameters: [{$ref: "#/components/parameters/PlaylistId"}]
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/playlists/{playlist_id}/order/discard:
+    post:
+      summary: Drop the draft; the published order stays
+      parameters: [{$ref: "#/components/parameters/PlaylistId"}]
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+  /api/v1/playlists/{playlist_id}/order/reset:
+    post:
+      summary: Back to Deezer's order, here and in Navidrome
+      parameters: [{$ref: "#/components/parameters/PlaylistId"}]
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+  /api/v1/playlists/{playlist_id}/order/genre:
+    post:
+      summary: Whether the genre counts in this playlist's order (Deezer playlist)
+      description: >
+        Used by the next proposal, and by what makes a transition a jump. Nothing is proposed nor published.
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      parameters:
+        - {$ref: "#/components/parameters/PlaylistId"}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/playlists/{playlist_id}/order/curve:
+    post:
+      summary: Save the intensity curve the next proposal follows (Deezer playlist)
+      description: >
+        `points`, 5 numbers from 0 to 1 spread evenly from the first track to the last, or null for no
+        curve (smooth transitions only). `preset` names it (build, peak, wind_down, custom). Nothing is
+        proposed nor published.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                points: {type: [array, "null"], items: {type: number}, minItems: 5, maxItems: 5}
+                preset: {type: string}
+      parameters:
+        - {$ref: "#/components/parameters/PlaylistId"}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/playlists/{playlist_id}/order/suggestions:
+    get:
+      summary: Tracks of the library that bridge the jumps left in the order on screen (Deezer playlist)
+      description: >
+        `suggestions`, one per rough seam at most: `after` (the key of the track it goes after), its `key`
+        and what it is. `sound` says how much of the library has been listened to so far. Writes nothing.
+      parameters:
+        - {$ref: "#/components/parameters/PlaylistId"}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+  /api/v1/playlists/{playlist_id}/order/fill:
+    post:
+      summary: Put a suggested track of the library into the draft (Deezer playlist)
+      description: >
+        `after` and `key` as the suggestions give them, or `all` for every suggestion. Only what the server
+        suggested can be filled in. 409 when the suggestion is gone (the order changed).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                after: {type: string}
+                key: {type: string}
+                all: {type: boolean}
+      parameters:
+        - {$ref: "#/components/parameters/PlaylistId"}
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/covers/{filename}:
     get:
       summary: A playlist's cover (the answers link to it)
@@ -1233,6 +1527,7 @@ paths:
                 download_workers: {type: integer, enum: [1, 2, 4, 6, 8]}
                 metadata_workers: {type: integer, enum: [1, 2, 4, 6, 8, 12, 16]}
                 auto_refresh_library: {type: boolean, description: "Index the library once the downloads are over. Not among the choices: those are lists of numbers."}
+                write_replaygain: {type: boolean, description: "The sound analysis of the library adds ReplayGain track tags to files that have none. Off by default: it changes files (never their audio)."}
       responses:
         "200": {$ref: "#/components/responses/Object"}
         "400": {$ref: "#/components/responses/Error"}

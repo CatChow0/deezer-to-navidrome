@@ -90,6 +90,7 @@ private sealed interface Sheet {
     data object Navidrome : Sheet
     data object Automation : Sheet
     data object Delete : Sheet
+    data object Order : Sheet
     data class Track(val row: PlaylistRow) : Sheet
     data class File(val row: PlaylistRow) : Sheet
     data class Deezer(val row: PlaylistRow) : Sheet
@@ -169,6 +170,12 @@ fun PlaylistScreen(vm: PlaylistViewModel, player: PreviewPlayer, onBack: () -> U
             title = title,
             actions = buildList {
                 if (!generated) add(SheetAction("Automation", R.drawable.ic_tune, enabled = online) { sheet = Sheet.Automation })
+                if (!generated) {
+                    add(SheetAction("Reorder", R.drawable.ic_sort, enabled = online) {
+                        vm.loadOrder()
+                        sheet = Sheet.Order
+                    })
+                }
                 add(SheetAction("In Navidrome", R.drawable.ic_open) {
                     vm.loadAccounts()
                     sheet = Sheet.Navidrome
@@ -199,6 +206,28 @@ fun PlaylistScreen(vm: PlaylistViewModel, player: PreviewPlayer, onBack: () -> U
             onPublish = vm::publish,
             onDismiss = { sheet = null },
         )
+        Sheet.Order -> {
+            val order by vm.order.collectAsStateWithLifecycle()
+            OrderSheet(
+                order = order,
+                busy = "order" in busy,
+                online = online,
+                onPropose = vm::proposeOrder,
+                onMove = vm::moveTrack,
+                onPublish = vm::publishOrder,
+                onDiscard = vm::discardOrder,
+                onReset = vm::resetOrder,
+                onDismiss = { sheet = null },
+                suggestions = vm.suggestions.collectAsStateWithLifecycle().value,
+                onCurve = vm::setCurve,
+                onGenre = vm::setGenre,
+                onFill = vm::fill,
+                onFillAll = vm::fillAll,
+                onRemove = vm::removeTrack,
+                analysing = "sound" in busy,
+                onAnalyse = vm::analyseSound,
+            )
+        }
         Sheet.Automation -> AutomationSheet(
             current = tile?.automation ?: PlaylistAutomation(),
             busy = "automation" in busy,

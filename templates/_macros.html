@@ -12,7 +12,8 @@
   data-deezer-title="{{ playlist.deezer_title or '' }}"
   data-auto-scan="{{ 'true' if playlist.auto_scan_enabled else 'false' }}"
   data-auto-interval="{{ playlist.auto_scan_interval_minutes | default(60) }}"
-  data-auto-download="{{ 'true' if playlist.auto_download_after_scan else 'false' }}">
+  data-auto-download="{{ 'true' if playlist.auto_download_after_scan else 'false' }}"
+  data-order="{{ playlist.order_state | default('deezer') }}">
   <span class="tile-cover">
     {% if cover %}
     <img src="{{ cover }}" alt="" loading="lazy">

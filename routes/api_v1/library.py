@@ -13,6 +13,7 @@ expose("/library/rebuild", cache.cache_full_start, ("POST",), name="library_rebu
 COVERED.update({cache.cache_refresh_route, cache.cache_rebuild_route})
 expose("/library/metadata/fix", made_for_you.fix_metadata, ("POST",), name="library_metadata_fix")
 expose("/library/metadata/undo", made_for_you.undo_metadata, ("POST",), name="library_metadata_undo")
+expose("/library/sound/analyse", made_for_you.analyse_sound, ("POST",), name="library_sound_analyse")
 
 expose("/downloads", system.deezer_dl_queue, name="downloads")
 expose("/downloads", system.deezer_dl_download_start, ("POST",), name="downloads_start")

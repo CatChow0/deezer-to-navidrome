@@ -19,7 +19,7 @@ import logging
 import threading
 import time
 
-from core import config, crypto, mixes_db, navidrome_db, nd_accounts, subsonic
+from core import config, crypto, mixes_db, navidrome_db, nd_accounts, organise, subsonic
 
 logger = logging.getLogger(__name__)
 
@@ -39,11 +39,17 @@ def _accounts():
     return {a["id"]: a for a in nd_accounts.list_accounts()}
 
 
+def _playable(playlist_id, rows) -> list:
+    """The rows in the order the owner published (never their draft)."""
+    return organise.playable_rows(rows, organise.arrangement_of(config.get_preview_state(playlist_id)))
+
+
 def publish(playlist_id, title, rows, accounts=None, force=False, wait=False):
     """Writes the .m3u8 for an account that uses files, and publishes through the
     API for the others. Returns (m3u8 path or None, report)."""
     from core.deezer import accounts_for, playlist_report, write_playlist_outputs
 
+    rows = _playable(playlist_id, rows)
     known = _accounts()
     members = [a for a in (accounts if accounts is not None else accounts_for(playlist_id)) if a]
     by_file = not known or any(known.get(a, {}).get("publish_mode") == "m3u8" for a in members)
@@ -137,7 +143,7 @@ def _client(account_id):
 
 
 def matched_paths(rows) -> list:
-    ordered = sorted(rows, key=lambda r: int(r.get("number") or 0))
+    ordered = organise.played_order(rows)
     return [r["local_path"] for r in ordered if r.get("matched") is True and r.get("local_path")]
 
 
@@ -404,8 +410,8 @@ def retry_pending(now=None) -> int:
         if not isinstance(state.get("rows"), list):
             continue
         title = state.get("playlist_title") or playlist_title(row["playlist_id"])
-        _enqueue(row["playlist_id"], {"title": title, "rows": state["rows"], "accounts": [row["account_id"]],
-                                      "force": False})
+        _enqueue(row["playlist_id"], {"title": title, "rows": _playable(row["playlist_id"], state["rows"]),
+                                      "accounts": [row["account_id"]], "force": False})
         queued += 1
     return queued
 
@@ -503,7 +509,8 @@ def sync_account(account_id, now=None):
                 state = config.get_preview_state(publication["playlist_id"]) or {}
                 if isinstance(state.get("rows"), list):
                     _enqueue(publication["playlist_id"], {"title": state.get("playlist_title") or publication["title"],
-                                                          "rows": state["rows"], "accounts": [account_id], "force": True})
+                                                          "rows": _playable(publication["playlist_id"], state["rows"]),
+                                                          "accounts": [account_id], "force": True})
             report["republished"] = len(gone)
             report["warning"] = (f"Navidrome no longer had any of the {len(gone)} playlists made for this user: "
                                  "they are published again.")
@@ -705,8 +712,8 @@ def switch_to_api(account_id, progress=None) -> dict:
         if rows is None:
             continue
         emit(f"Publishing {playlist['title']}", round(done / max(1, len(playlists)) * 70))
-        result = publish_api(playlist["id"], state.get("playlist_title") or playlist_title(playlist["id"]), rows,
-                             account_id, force=True)
+        result = publish_api(playlist["id"], state.get("playlist_title") or playlist_title(playlist["id"]),
+                             _playable(playlist["id"], rows), account_id, force=True)
         (failed if result.get("error") else made).append((playlist, result))
     if failed:
         for playlist, _ in made:

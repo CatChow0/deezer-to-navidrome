@@ -24,6 +24,8 @@ data class SettingsValues(
     @SerialName("release_refresh_hours") val releaseRefreshHours: Int? = null,
     /** Null from a server older than 1.22.0: the setting is not shown. */
     @SerialName("auto_refresh_library") val autoRefreshLibrary: Boolean? = null,
+    /** Null from a server older than 1.23.0: the setting is not shown. */
+    @SerialName("write_replaygain") val writeReplaygain: Boolean? = null,
 )
 
 @Serializable
@@ -58,6 +60,7 @@ data class SettingsChange(
     @SerialName("metadata_workers") val metadataWorkers: Int? = null,
     @SerialName("release_refresh_hours") val releaseRefreshHours: Int? = null,
     @SerialName("auto_refresh_library") val autoRefreshLibrary: Boolean? = null,
+    @SerialName("write_replaygain") val writeReplaygain: Boolean? = null,
 )
 
 @Serializable

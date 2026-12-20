@@ -82,6 +82,7 @@ class MusicSettingsViewModel(deps: ScreenDeps) : D2nViewModel(deps) {
                         metadataWorkers = d.metadataWorkers,
                         releaseRefreshHours = d.releaseRefreshHours,
                         autoRefreshLibrary = d.autoRefreshLibrary,
+                        writeReplaygain = d.writeReplaygain,
                     ),
                 )
             },

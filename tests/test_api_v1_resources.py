@@ -271,6 +271,15 @@ class Settings(Base):
             self.assertEqual((refused.status_code, refused.get_json()["error"]["code"]), (400, "invalid"))
         self.assertIs(self.put({"match_workers": 4}).get_json()["settings"]["auto_refresh_library"], False)
 
+    def test_replaygain_is_off_by_default_and_a_true_or_false(self):
+        read = self.client.get("/api/v1/settings", headers=self.auth).get_json()
+        self.assertIs(read["settings"]["write_replaygain"], False)
+        self.assertIs(self.put({"write_replaygain": True}).get_json()["settings"]["write_replaygain"], True)
+        self.assertIs(config.load_config()["write_replaygain"], True)
+        refused = self.put({"write_replaygain": "yes"})
+        self.assertEqual((refused.status_code, refused.get_json()["error"]["code"]), (400, "invalid"))
+        self.assertIs(self.put({"match_workers": 4}).get_json()["settings"]["write_replaygain"], True)
+
     def test_a_flag_that_is_neither_true_nor_false_says_so_and_keeps_the_default(self):
         self.assertIs(config.as_flag("off"), False)
         self.assertIs(config.as_flag(None), True)

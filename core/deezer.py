@@ -20,6 +20,7 @@ from core.library import load_library_cache, rebuild_library_cache_full_with_pro
 from core.normalization import extract_version_flags, normalize_text
 from core.matching import build_title_index, find_best_match
 from core import files
+from core import organise
 from core.utils import sanitize_filename
 
 
@@ -644,12 +645,15 @@ def playlist_report(playlist_id: str, playlist_title: str, rows: list) -> dict:
     playlists through the Navidrome API rather than as files."""
     report = {"playlist_id": playlist_id, "playlist_title": playlist_title, "generated_at": int(time.time()),
               "matched_count": 0, "unmatched_count": 0, "tracks": []}
-    for row in sorted(rows, key=lambda r: int(r["number"])):
+    for row in organise.played_order(rows):
         matched = row.get("matched") is True and bool(row.get("local_path"))
-        report["matched_count" if matched else "unmatched_count"] += 1
-        report["tracks"].append({"position": row["number"], "deezer_artist": row.get("deezer_artist", ""),
+        # A track filled in from the library (Reorder) plays, but is not one of Deezer's.
+        if not row.get("added"):
+            report["matched_count" if matched else "unmatched_count"] += 1
+        report["tracks"].append({"position": organise.position_of(row), "deezer_artist": row.get("deezer_artist", ""),
                                  "deezer_title": row.get("deezer_title", row.get("deezer_name", "")),
-                                 "deezer_album": row.get("deezer_album", ""), "matched": matched})
+                                 "deezer_album": row.get("deezer_album", ""), "matched": matched,
+                                 **({"added": True} if row.get("added") else {})})
     return report
 
 
@@ -701,13 +705,14 @@ def write_playlist_outputs(playlist_id: str, playlist_title: str, rows: list):
         "unmatched_count": 0,
         "tracks": [],
     }
-    for row in sorted(rows, key=lambda r: int(r["number"])):
+    for row in organise.played_order(rows):
         item = {
-            "position": row["number"],
+            "position": organise.position_of(row),
             "deezer_artist": row.get("deezer_artist", ""),
             "deezer_title": row.get("deezer_title", row.get("deezer_name", "")),
             "deezer_album": row.get("deezer_album", ""),
             "matched": row.get("matched") is True,
+            **({"added": True} if row.get("added") else {}),
         }
         m3u_rel = None
         if row.get("matched") is True and row.get("local_path"):
@@ -719,9 +724,10 @@ def write_playlist_outputs(playlist_id: str, playlist_title: str, rows: list):
                 item["unmapped"] = True
         if m3u_rel is not None:
             lines.append(m3u_rel)
-            report["matched_count"] += 1
+            # A track filled in from the library (Reorder) plays, but is not one of Deezer's.
+            report["matched_count"] += 0 if row.get("added") else 1
             item.update({"local_path": row["local_path"], "m3u_relative_path": m3u_rel, "manual": bool(row.get("manual"))})
-        else:
+        elif not row.get("added"):
             report["unmatched_count"] += 1
             album = f" [{row['deezer_album']}]" if row.get("deezer_album") else ""
             missing.append(f"{row.get('deezer_name', '')}{album}")
@@ -932,13 +938,15 @@ def convert_playlist(playlist_id: str, progress_cb=None, quick: bool = False):
     m3u8_path, report = publish.publish(playlist_id, playlist_title, ordered)
 
     def merge(state):
-        # Overrides may have changed while the scan ran: keep the latest ones.
+        # Overrides may have changed while the scan ran: keep the latest ones, and
+        # the order the owner arranged: a scan never rewrites it.
         return {
             "playlist_id": playlist_id,
             "playlist_title": playlist_title,
             "updated_at": int(time.time()),
             "rows": ordered,
             "overrides": (state or {}).get("overrides") or {},
+            "arrangement": (state or {}).get("arrangement") or {},
         }
 
     modify_preview_state(playlist_id, merge)

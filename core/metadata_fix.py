@@ -27,6 +27,7 @@ from collections import deque
 from pathlib import Path
 
 from mutagen import File as MutagenFile
+from mutagen.easyid3 import EasyID3
 from mutagen.flac import FLAC
 
 from core import audio_tempo, config, mixes_db, stats_db
@@ -460,6 +461,45 @@ def write_tags(path, bpm=None, genre=None, conn=None) -> bool:
     return True
 
 
+# Players and Navidrome read MP3 ReplayGain from TXXX frames; mutagen's own easy keys
+# write RVA2 ones. Private names: taking over its keys would break reading RVA2 files.
+REPLAYGAIN_KEYS = ("replaygain_track_gain", "replaygain_track_peak")
+for _key in REPLAYGAIN_KEYS:
+    EasyID3.RegisterTXXXKey("d2n_" + _key, _key.upper())
+# Opus has its own loudness tag (R128_TRACK_GAIN, another reference): not written there.
+REPLAYGAIN_WRITABLE = WRITABLE - {".opus"}
+
+
+def has_replaygain(path) -> bool:
+    """Whether the file carries any loudness tag (ReplayGain, RVA2, Opus R128): those
+    are never replaced. False when it cannot be read."""
+    try:
+        audio = MutagenFile(path)
+    except Exception:
+        return False
+    keys = [str(key).lower() for key in ((audio.tags or {}).keys() if audio is not None else [])]
+    return any("replaygain" in key or key.startswith(("rva2", "r128_")) for key in keys)
+
+
+def write_replaygain(path, gain_db, peak, conn=None) -> bool:
+    """Adds the ReplayGain track gain and peak to the file's tags, the audio untouched.
+    True when written, False when the format is not one this app can verify. Raises
+    WriteRefused or OSError, and the original is left as it was."""
+    if Path(path).suffix.lower() not in REPLAYGAIN_WRITABLE:
+        return False
+    added = dict(zip(REPLAYGAIN_KEYS, (f"{gain_db:+.2f} dB", f"{peak:.6f}")))
+
+    def change(audio):
+        if audio.tags is None:
+            audio.add_tags()
+        prefix = "d2n_" if isinstance(audio.tags, EasyID3) else ""
+        for key, value in added.items():
+            audio[prefix + key] = value
+
+    _apply(path, change, [*added, *("d2n_" + key for key in added)], conn)
+    return True
+
+
 def remove_tags(path, keys, conn=None) -> None:
     def change(audio):
         for key in keys:
@@ -560,6 +600,14 @@ def _genre_from_history(artist, title):
         if row and stats_db.usable_genre(row[0]):
             return row[0]
     return None
+
+
+def known_genre(conn, artist, title, album, now):
+    """lookup_genre without its Deezer search: what an album search or a listening
+    history already found, else None."""
+    key = _album_key(artist, title, album)
+    row = _known_album(conn, key, now) if key else None
+    return (row["genre"] or None) if row else _genre_from_history(artist, title)
 
 
 def lookup_genre(conn, artist, title, album, now, api=_api):

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and signs the Android app in Docker into dist/android/ (the APK and
 # app.json), which the server image then picks up. Jenkins runs it; on the
-# owner's PC, build-apk.ps1 runs it with the saved key.
+# owner's PC, build-apk.ps1 (Windows) or build-apk-local.sh (Linux) runs it with the saved key.
 #   D2N_KEYSTORE_FILE      the signing key (release.jks)
 #   D2N_KEYSTORE_PASSWORD  its password
 #   D2N_VERSION            another version than VERSION: for the update tests only

@@ -64,6 +64,23 @@ CREATE TABLE IF NOT EXISTS track_features (
     added_bpm TEXT,
     added_genre TEXT
 );
+-- How each file sounds at its start, end and middle, for Reorder (core/organise.py).
+-- Kept apart from track_features: Fix missing metadata neither reads nor writes it.
+CREATE TABLE IF NOT EXISTS track_sound (
+    path TEXT PRIMARY KEY,
+    mtime_ns INTEGER NOT NULL,
+    profile TEXT,
+    analyzed_at INTEGER NOT NULL
+);
+-- ReplayGain tags the sound analysis gave each file (or why not), for the file as it
+-- is now: state written, own (it had some), unsupported, none (silent) or failed.
+CREATE TABLE IF NOT EXISTS track_loudness (
+    path TEXT PRIMARY KEY,
+    mtime_ns INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    gain_db REAL,
+    peak REAL
+);
 CREATE TABLE IF NOT EXISTS write_journal (
     temp TEXT PRIMARY KEY,
     path TEXT NOT NULL,

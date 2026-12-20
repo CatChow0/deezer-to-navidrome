@@ -156,6 +156,14 @@ fun MusicSettingsScreen(vm: MusicSettingsViewModel, onBack: () -> Unit) {
                             description = "Indexes the new files once the download list is empty, not after each track.",
                         )
                     }
+                    d.writeReplaygain?.let { on ->
+                        ToggleRow(
+                            "Write ReplayGain tags",
+                            on,
+                            { v -> vm.edit { it.copy(writeReplaygain = v) } },
+                            description = "The sound analysis adds them to files that have none, so players like Symfonium play every track at the same loudness. Only the tags change, never the audio.",
+                        )
+                    }
                 }
             }
             item(key = "feed") {

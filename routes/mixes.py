@@ -149,6 +149,20 @@ def fix_metadata():
     return jsonify({"ok": True, "task_id": task_id})
 
 
+@mixes_bp.post("/api/library/sound/analyse")
+def analyse_sound():
+    """Listens to the whole library now, for Reorder's Fill in. Joins the analysis
+    already running instead of starting a second one."""
+    from core import organise
+    from core.config import create_task
+
+    try:
+        task_id = organise.analyse_now(lambda: create_task("Sound analysis of the library", kind="library", cancellable=True))
+    except RuntimeError as e:
+        return jsonify({"ok": False, "error": str(e)}), 409
+    return jsonify({"ok": True, "task_id": task_id})
+
+
 @mixes_bp.post("/api/metadata/undo")
 def undo_metadata():
     from core.config import create_task
