@@ -4,6 +4,7 @@
 
 import { armed, escapeHtml, fetchJSON, on, toast } from './core.js';
 import { setSubject, subject } from './subject.js';
+import { runServerTask } from './activity.js';
 
 const SPACES = ['general', 'accounts', 'stats', 'users'];
 
@@ -47,8 +48,74 @@ function initProfileClears() {
   });
 }
 
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// Check files (core/file_health.py): what the last check found, and a fix per kind.
+function initFilesHealth() {
+  const cell = document.querySelector('[data-files-health]');
+  if (!cell) return;
+  const list = cell.querySelector('[data-health-list]');
+  const sub = cell.querySelector('[data-health-sub]');
+  const button = cell.querySelector('[data-health-check]');
+  let running = false;
+
+  const item = (fix, title, hint, count, rows, action, enabled = true) => `
+    <div class="danger-item health-item">
+      <div>
+        <strong>${escapeHtml(title)}</strong>
+        <p>${escapeHtml(hint)}</p>
+        <details><summary>${count > rows.length ? `The first ${rows.length}` : 'Which ones'}</summary>
+          <ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join('')}</ul>
+        </details>
+      </div>
+      <button type="button" class="btn btn--ghost btn--sm" data-health-fix="${fix}" ${enabled && !running ? '' : 'disabled'}>${escapeHtml(action)}</button>
+    </div>`;
+
+  async function load() {
+    const { ok, data } = await fetchJSON('/api/files/health');
+    if (!ok || !data) return;
+    button.disabled = running = data.running;
+    if (!data.checked_at) {
+      sub.textContent = 'Not checked yet. The first check reads every file, which takes a while on a large library.';
+      list.innerHTML = '';
+      return;
+    }
+    const when = new Date(data.checked_at * 1000).toLocaleString();
+    sub.textContent = `${plural(data.files, 'file')} checked, last on ${when}.`;
+    const deezer = data.deezer ? '' : ' Needs a Deezer account.';
+    const items = [];
+    if (data.damaged_count) items.push(item('damaged', plural(data.damaged_count, 'damaged file'),
+      `Their audio stops or skips. Downloaded again from Deezer, MP3 and FLAC only.${deezer}`,
+      data.damaged_count, data.damaged.map((d) => `${d.path}: ${d.error}`), 'Download again', data.deezer));
+    if (data.missing_tags_count) items.push(item('tags', plural(data.missing_tags_count, 'file') + ' with missing tags',
+      `No title, artist, album or cover. Filled in from Deezer; existing tags are kept.${deezer}`,
+      data.missing_tags_count, data.missing_tags.map((d) => `${d.path}: ${d.missing.join(', ')}`), 'Fill in', data.deezer));
+    if (data.missing_replaygain_count) items.push(item('replaygain', plural(data.missing_replaygain_count, 'file') + ' without ReplayGain',
+      'Measured again. A file that cannot be measured is damaged: see above.',
+      data.missing_replaygain_count, data.missing_replaygain, 'Add ReplayGain'));
+    if (data.small_covers_count) items.push(item('covers', plural(data.small_covers_count, 'album') + ' with a small cover',
+      `Under 1200 pixels. Replaced by Deezer's 1200 pixel cover when it finds the album: see "Where new covers go" in Performance.${deezer}`,
+      data.small_covers_count, data.small_covers.map((c) => `${c.folder}: ${c.px} px`), 'Replace covers', data.deezer));
+    list.innerHTML = items.join('') || '<p class="muted">No problem found.</p>';
+  }
+
+  on(cell, 'click', '[data-health-check]', async () => {
+    button.disabled = true;
+    await runServerTask('Check files', '/api/files/health/check', { onDone: load });
+    load();
+  });
+  on(cell, 'click', '[data-health-fix]', async (_, fix) => {
+    if (!armed(fix, 'Click again: changes your files')) return;
+    fix.disabled = true;
+    await runServerTask(fix.textContent, '/api/files/health/fix', { json: { fixes: [fix.dataset.healthFix] }, onDone: load });
+    load();
+  });
+  load();
+}
+
 export function initSettings() {
   initSpaces();
+  initFilesHealth();
   initSubject();
   initProfileClears();
   const form = document.getElementById('settings-form');

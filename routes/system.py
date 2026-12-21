@@ -161,10 +161,11 @@ def tasks_route():
 SETTINGS_KEYS = ("scan_dirs", "playlists_base_dir", "playlist_ids_file", "library_cache_file", "preview_state_file",
                  "host_to_navidrome_roots", "deezer_dl_dir", "library_workers_per_dir", "match_workers",
                  "release_refresh_hours", "download_workers", "metadata_workers", "auto_refresh_library",
-                 "write_replaygain")
+                 "write_replaygain", "file_check_days", "file_check_autofix",
+                 "cover_in_folder")
 # key: (default, lowest)
 _NUMBERS = {"library_workers_per_dir": (2, 1), "match_workers": (4, 1), "release_refresh_hours": (24, 0),
-            "download_workers": (4, 1), "metadata_workers": (4, 1)}
+            "download_workers": (4, 1), "metadata_workers": (4, 1), "file_check_days": (7, 0)}
 # What the menus of Settings offer; the API takes the same values.
 SETTING_CHOICES = {
     "library_workers_per_dir": (1, 2, 4, 6, 8, 12, 16),
@@ -172,6 +173,7 @@ SETTING_CHOICES = {
     "metadata_workers": (1, 2, 4, 6, 8, 12, 16),
     "match_workers": (1, 2, 4, 6, 8, 12, 16),
     "release_refresh_hours": (6, 12, 24, 48, 168, 0),
+    "file_check_days": (1, 3, 7, 14, 30, 0),
 }
 
 
@@ -214,6 +216,8 @@ def save_settings_values(values: dict) -> dict:
         "deezer_dl_dir": deezer_dl_dir,
         "auto_refresh_library": as_flag(values.get("auto_refresh_library")),
         "write_replaygain": as_flag(values.get("write_replaygain"), default=False),
+        "file_check_autofix": as_flag(values.get("file_check_autofix"), default=False),
+        "cover_in_folder": as_flag(values.get("cover_in_folder"), default=False),
         **numbers,
         **kept_config_keys(),
     }
@@ -491,6 +495,56 @@ def _run_repair(task_id, account):
         message += ". Refresh the library so Navidrome reads them again"
     push_task_event(task_id, message, stage="done", progress=100, done=True,
                     error=bool(errors or albums["errors"]) and not (repaired or albums["sorted"]))
+
+
+# --- Check files (core/file_health.py) ----------------------------------------
+
+FILES_SHOWN = 100
+
+
+@system_bp.get("/api/files/health")
+def files_health_route():
+    """What the last check found; each list cut to its first entries, with its full count."""
+    from core import file_health, mixes_db
+
+    conn = mixes_db.connect()
+    try:
+        found = file_health.report(conn)
+    finally:
+        conn.close()
+    for key in ("damaged", "missing_tags", "missing_replaygain", "small_covers"):
+        found[key + "_count"] = len(found[key])
+        found[key] = found[key][:FILES_SHOWN]
+    found["deezer"] = bool(deezer_dl.download_arl(my_download_account()))
+    return jsonify(found)
+
+
+@system_bp.post("/api/files/health/check")
+def files_health_check():
+    """Checks the files new or changed since the last check."""
+    return _files_health_start("Check files", (), check_first=True)
+
+
+@system_bp.post("/api/files/health/fix")
+def files_health_fix():
+    """Runs the fixes asked for, {"fixes": [...]}, on what the last check found."""
+    from core import file_health
+
+    fixes = (request.get_json(silent=True) or {}).get("fixes")
+    if not isinstance(fixes, list) or not fixes or not set(fixes) <= set(file_health.FIXES):
+        return jsonify({"ok": False, "error": f"fixes must list some of: {', '.join(file_health.FIXES)}"}), 400
+    return _files_health_start(file_health.FIXES[fixes[0]] if len(fixes) == 1 else "Fix files", fixes, check_first=False)
+
+
+def _files_health_start(title, fixes, check_first):
+    from core import download_repair, file_health
+
+    if file_health.is_running() or download_repair.is_running():
+        return jsonify({"ok": False, "error": "A check or a repair of the files is already running"}), 409
+    task_id = create_task(title, kind="library", cancellable=True)
+    if not file_health.start(task_id, fixes, my_download_account(), check_first):
+        return jsonify({"ok": False, "error": "A check of the files is already running"}), 409
+    return jsonify({"ok": True, "task_id": task_id})
 
 
 @system_bp.route("/deezer-dl/track/<track_id>", methods=["POST"])

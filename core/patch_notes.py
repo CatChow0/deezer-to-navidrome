@@ -24,6 +24,13 @@ _AUTHELIA_BYPASS = [
 ]
 
 RELEASES = [
+    {"version": "1.24.0", "date": "2026-12-21", "title": "Check files: damaged files, missing tags, small covers",
+     "highlights": [
+         "Check files finds damaged audio, missing title, artist, album, cover or ReplayGain, and covers under 1200 pixels.",
+         "Each kind of problem has its fix: download again, fill in from Deezer, add ReplayGain, replace the cover.",
+         "It runs once a week by itself and only lists what it found, unless you let it fix them.",
+     ],
+     "actions": []},
     {"version": "1.23.1", "date": "2026-12-20", "title": "More for the apps that use the API",
      "highlights": [
          "The API gives the Navidrome ID of each published playlist, and the file that matches a Deezer track.",

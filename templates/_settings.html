@@ -173,6 +173,32 @@
             </select>
             <small>Players like Feishin and Symfonium then play every track at the same loudness. Only the tags change, never the audio.</small>
           </label>
+          <label class="form-field">
+            <span>Check files automatically</span>
+            <select name="file_check_days">
+              {% set check_labels = {1: 'Every day', 3: 'Every 3 days', 7: 'Once a week (default)', 14: 'Every 2 weeks', 30: 'Once a month', 0: 'Never, only when I ask'} %}
+              {% for days in setting_choices.file_check_days %}
+              <option value="{{ days }}" {% if (config.file_check_days | default(7) | int) == days %}selected{% endif %}>{{ check_labels[days] }}</option>
+              {% endfor %}
+            </select>
+            <small>Looks for damaged files and missing tags. Only new and changed files are read again.</small>
+          </label>
+          <label class="form-field">
+            <span>After an automatic check</span>
+            <select name="file_check_autofix">
+              <option value="false" {% if not config.file_check_autofix %}selected{% endif %}>List the problems, I choose the fixes (default)</option>
+              <option value="true" {% if config.file_check_autofix %}selected{% endif %}>Always fix them: download again, fill in tags, add ReplayGain</option>
+            </select>
+            <small>Small covers are only replaced when you ask, in Maintenance → Check files.</small>
+          </label>
+          <label class="form-field">
+            <span>Where new covers go</span>
+            <select name="cover_in_folder">
+              <option value="false" {% if not config.cover_in_folder %}selected{% endif %}>In each file (default)</option>
+              <option value="true" {% if config.cover_in_folder %}selected{% endif %}>A cover.jpg in the album folder</option>
+            </select>
+            <small>In each file rewrites every track: about a minute per album on hard disks. A cover.jpg takes seconds, and Navidrome shows it first; the files keep their small cover.</small>
+          </label>
         </div>
       </section>
     </div>
@@ -364,6 +390,19 @@
         <p class="activity-empty">Scans, downloads and library refreshes you start will show their progress here.</p>
         <div class="activity-list" aria-live="polite"></div>
       </div>
+    </section>
+    </div>
+
+    <div class="set-row">
+<section class="cell set-12" aria-labelledby="health-title" data-files-health>
+      <div class="cell-head">
+        <div>
+          <h2 class="cell-title" id="health-title">Check files</h2>
+          <p class="cell-sub" data-health-sub>Finds damaged files, missing tags and small covers. Nothing changes until you choose a fix.</p>
+        </div>
+        <button type="button" class="btn btn--sm" data-health-check>Check now</button>
+      </div>
+      <div class="cell-body danger-list set-columns" data-health-list></div>
     </section>
     </div>
 

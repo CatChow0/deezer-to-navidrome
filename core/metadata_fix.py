@@ -193,13 +193,13 @@ def _same_audio(original, copy) -> bool:
     return True
 
 
-def _kept_all_tags(original, copy, changed) -> bool:
+def _kept_all_tags(original, copy, changed, cover=False) -> bool:
     before, after = MutagenFile(original, easy=True), MutagenFile(copy, easy=True)
     for key in (before.tags or {}).keys():
         if key not in changed and list(before.tags[key]) != list(after.tags.get(key) or []):
             return False
     pictures = lambda f: len(getattr(MutagenFile(f), "pictures", []) or [])
-    return pictures(original) == pictures(copy)
+    return cover or pictures(original) == pictures(copy)
 
 
 def _sync(path) -> None:
@@ -310,7 +310,7 @@ def _pictures(audio) -> list:
     return [hashlib.md5(p.data).hexdigest() for p in audio.pictures]
 
 
-def _in_place_flac(path, change, keys) -> None:
+def _in_place_flac(path, change, keys, cover=False) -> None:
     """Rewrites only the metadata, in the room the header already has, so the audio is
     neither moved nor read. Raises NoRoom, with the file untouched, when it does not fit."""
     path = Path(path)
@@ -358,7 +358,8 @@ def _in_place_flac(path, change, keys) -> None:
                 good = good and handle.read(HEADER_COMPARE) == first_audio
             after = FLAC(path)
             good = good and all(list(after.get(k) or []) == v for k, v in tags.items() if k not in keys)
-            good = good and _pictures(after) == pictures
+            # A new cover is the one change of picture allowed: one front cover, then.
+            good = good and (len(after.pictures) == 1 if cover else _pictures(after) == pictures)
         except Exception:
             # Damaged metadata blocks included (WriteRefused from
             # _flac_audio_start): every failed check puts the header back.
@@ -377,7 +378,7 @@ def _in_place_flac(path, change, keys) -> None:
             backup.unlink(missing_ok=True)
 
 
-def _rewrite(path, change, keys, conn=None) -> None:
+def _rewrite(path, change, keys, conn=None, cover=False) -> None:
     """Applies `change(audio)` on a copy, proves the audio and other tags are intact,
     and only then swaps it in, unless the file changed in the meantime."""
     path = Path(path)
@@ -386,14 +387,15 @@ def _rewrite(path, change, keys, conn=None) -> None:
     try:
         before = _signature(path)
         shutil.copy2(path, temp)
-        audio = MutagenFile(temp, easy=True)
+        # Pictures are not among the easy keys.
+        audio = MutagenFile(temp, easy=not cover)
         if audio is None:
             raise WriteRefused("Unknown audio format")
         change(audio)
         audio.save()
         if not _same_audio(path, temp):
             raise WriteRefused("The audio differed after writing the tags")
-        if not _kept_all_tags(path, temp, keys):
+        if not _kept_all_tags(path, temp, keys, cover):
             raise WriteRefused("Other tags changed while writing")
         _sync(temp)
         with FILES_LOCK:
@@ -422,10 +424,10 @@ def _rewrite(path, change, keys, conn=None) -> None:
             _journal_done(conn, temp)
 
 
-def _apply(path, change, keys, conn) -> None:
+def _apply(path, change, keys, conn, cover=False) -> None:
     if Path(path).suffix.lower() == ".flac":
         try:
-            _in_place_flac(path, change, keys)
+            _in_place_flac(path, change, keys, cover)
             return
         except NoRoom:
             pass    # No room in its header: on a copy, then.
@@ -433,7 +435,36 @@ def _apply(path, change, keys, conn) -> None:
             raise
         except Exception as e:
             raise WriteRefused(str(e)) from e
-    _rewrite(path, change, keys, conn)
+    _rewrite(path, change, keys, conn, cover)
+
+
+COVER_WRITABLE = {".flac", ".mp3"}
+
+
+def write_cover(path, data, conn=None) -> bool:
+    """Makes `data` (a JPEG) the file's only picture, the audio and other tags untouched.
+    False for a format whose pictures this app does not write. Raises WriteRefused or
+    OSError, and the original is left as it was."""
+    from mutagen.flac import Picture
+    from mutagen.id3 import APIC, PictureType
+
+    if Path(path).suffix.lower() not in COVER_WRITABLE:
+        return False
+
+    def change(audio):
+        if isinstance(audio, FLAC):
+            audio.clear_pictures()
+            picture = Picture()
+            picture.type, picture.mime, picture.desc, picture.data = PictureType.COVER_FRONT, "image/jpeg", "Cover", data
+            audio.add_picture(picture)
+            return
+        if audio.tags is None:
+            audio.add_tags()
+        audio.tags.delall("APIC")
+        audio.tags.add(APIC(encoding=3, mime="image/jpeg", type=PictureType.COVER_FRONT, desc="Cover", data=data))
+
+    _apply(path, change, [], conn, cover=True)
+    return True
 
 
 def write_tags(path, bpm=None, genre=None, conn=None) -> bool:

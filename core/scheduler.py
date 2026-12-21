@@ -216,6 +216,12 @@ def _one_pass(stop):
             organise.background_batch()
         except Exception as e:
             logger.error(f"[reorder] Could not start the sound analysis of the library: {e}")
+        try:
+            from core import file_health
+
+            file_health.tick()
+        except Exception as e:
+            logger.error(f"[files] Could not start the file check: {e}")
 
     now = int(time.time())
     with _lock:

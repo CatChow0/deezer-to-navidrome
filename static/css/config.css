@@ -237,6 +237,24 @@ body.has-player .save-bar {
   font-size: var(--step--1);
 }
 
+.health-item {
+  border-top-color: var(--line);
+}
+
+.health-item details {
+  margin-top: 4px;
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+
+.health-item ul {
+  margin: 4px 0 0;
+  padding-left: 1.1em;
+  max-height: 12rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 .cache-actions {
   gap: 10px 20px;
 }

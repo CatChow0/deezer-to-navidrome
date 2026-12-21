@@ -20,6 +20,10 @@ expose("/downloads", system.deezer_dl_download_start, ("POST",), name="downloads
 expose("/downloads/track/<track_id>", system.deezer_dl_track, ("POST",), name="downloads_track")
 expose("/downloads/repair", system.repair_downloads_start, ("POST",), name="downloads_repair")
 
+expose("/files/health", system.files_health_route, name="files_health")
+expose("/files/health/check", system.files_health_check, ("POST",), name="files_health_check")
+expose("/files/health/fix", system.files_health_fix, ("POST",), name="files_health_fix")
+
 expose("/dedup/start", dedup.dedup_start, ("POST",), name="dedup_start")
 expose("/dedup/report", dedup.dedup_report_route, name="dedup_report")
 expose("/dedup/apply", dedup.dedup_apply_route, ("POST",), name="dedup_apply")

@@ -101,6 +101,12 @@ DEFAULT_CONFIG = {
     "auto_refresh_library": as_flag(os.environ.get("AUTO_REFRESH_LIBRARY")),
     # The sound analysis adds ReplayGain tags to files that have none. Off: it changes files.
     "write_replaygain": as_flag(os.environ.get("WRITE_REPLAYGAIN"), default=False),
+    # Days between automatic file checks (core/file_health.py); 0 = only when asked.
+    "file_check_days": 7,
+    # The automatic check fixes what it finds, covers aside, instead of only listing it.
+    "file_check_autofix": False,
+    # Replace small covers with a cover.jpg in the album folder instead of rewriting every file.
+    "cover_in_folder": False,
     # Hours between automatic refreshes of the release feed; 0 = manual only.
     "release_refresh_hours": 24,
     "notes_seen": WHATS_NEW_ID,

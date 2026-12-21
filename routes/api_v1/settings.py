@@ -35,7 +35,7 @@ def settings_save():
         if key in data and (not isinstance(data[key], list) or not all(isinstance(i, kind) for i in data[key])):
             return error("invalid", f"{key} must be a list.", 400)
     # Not among the choices: the app reads those as lists of numbers.
-    for flag in ("auto_refresh_library", "write_replaygain"):
+    for flag in ("auto_refresh_library", "write_replaygain", "file_check_autofix", "cover_in_folder"):
         if flag in data and not isinstance(data[flag], bool):
             return error("invalid", f"{flag} must be true or false.", 400)
     for key, values in system.SETTING_CHOICES.items():
