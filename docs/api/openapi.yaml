@@ -987,6 +987,36 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Task"}
         "400": {$ref: "#/components/responses/Error"}
+  /api/v1/files/health:
+    get:
+      summary: What the last Check files found
+      description: >
+        `damaged`, `missing_tags`, `missing_replaygain` and `small_covers` (folders), each cut to its first 100
+        entries, with its full count in `<list>_count`. `checked_at` is null before the first check.
+      responses:
+        "200": {$ref: "#/components/responses/Object"}
+  /api/v1/files/health/check:
+    post:
+      summary: Check the files new or changed since the last check
+      description: Reads only; nothing is written. With `file_check_autofix` on, the fixes then run.
+      responses:
+        "200": {$ref: "#/components/responses/Task"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/files/health/fix:
+    post:
+      summary: Fix what the last check found
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fixes]
+              properties:
+                fixes: {type: array, items: {type: string, enum: [damaged, tags, replaygain, covers]}}
+      responses:
+        "200": {$ref: "#/components/responses/Task"}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/dedup/start:
     post:
       summary: Look for duplicates in the library
@@ -1531,6 +1561,9 @@ paths:
                 metadata_workers: {type: integer, enum: [1, 2, 4, 6, 8, 12, 16]}
                 auto_refresh_library: {type: boolean, description: "Index the library once the downloads are over. Not among the choices: those are lists of numbers."}
                 write_replaygain: {type: boolean, description: "The sound analysis of the library adds ReplayGain track tags to files that have none. Off by default: it changes files (never their audio)."}
+                file_check_days: {type: integer, enum: [1, 3, 7, 14, 30, 0], description: "Days between automatic file checks; 0 is never."}
+                file_check_autofix: {type: boolean, description: "The automatic check fixes what it finds (covers aside) instead of only listing it. Off by default."}
+                cover_in_folder: {type: boolean, description: "Replace small covers puts a cover.jpg in the album folder instead of rewriting every file. Off by default."}
       responses:
         "200": {$ref: "#/components/responses/Object"}
         "400": {$ref: "#/components/responses/Error"}

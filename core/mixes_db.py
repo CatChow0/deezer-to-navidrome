@@ -81,6 +81,15 @@ CREATE TABLE IF NOT EXISTS track_loudness (
     gain_db REAL,
     peak REAL
 );
+-- What Check files found in each file, as it was then (core/file_health.py).
+CREATE TABLE IF NOT EXISTS file_health (
+    path TEXT PRIMARY KEY,
+    mtime_ns INTEGER NOT NULL,
+    damaged TEXT NOT NULL DEFAULT '',
+    missing TEXT NOT NULL DEFAULT '',
+    cover_px INTEGER NOT NULL DEFAULT 0,
+    checked_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS write_journal (
     temp TEXT PRIMARY KEY,
     path TEXT NOT NULL,
