@@ -141,6 +141,7 @@ components:
         id: {type: string}
         title: {type: string}
         deezer_title: {type: string, description: The Deezer title, when its user renamed it in Navidrome.}
+        navidrome_id: {type: string, description: "Its ID in the profile's Navidrome; empty when not published there, or published as an .m3u8 file."}
         kind: {type: string, enum: [playlist, mix, xp, auto]}
         source: {type: string}
         subtitle: {type: string}
@@ -910,6 +911,7 @@ paths:
   /api/v1/library/check:
     post:
       summary: Which Deezer tracks, albums and artists the library has (100 at most)
+      description: "For a track: `owned`, and `match`, the file found (path, artist, title, album, duration, file), null without one."
       requestBody:
         content:
           application/json:
@@ -1263,6 +1265,7 @@ paths:
   /api/v1/playlists/{playlist_id}/navidrome:
     get:
       summary: Where a playlist is in Navidrome, for each account
+      description: "Each account's `publication` has `navidrome_id`, the playlist's ID in its Navidrome; empty when published as an .m3u8 file."
       parameters: [{$ref: "#/components/parameters/PlaylistId"}]
       responses:
         "200": {$ref: "#/components/responses/Object"}

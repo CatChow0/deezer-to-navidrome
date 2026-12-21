@@ -622,6 +622,16 @@ def custom_titles(account_id) -> dict:
         conn.close()
 
 
+def navidrome_ids(account_id) -> dict:
+    """playlist ID -> its ID in this account's Navidrome, for those published through the API."""
+    conn = mixes_db.connect()
+    try:
+        return {r["playlist_id"]: r["navidrome_id"] for r in conn.execute(
+            "SELECT playlist_id, navidrome_id FROM publications WHERE account_id=? AND navidrome_id != ''", (account_id,))}
+    finally:
+        conn.close()
+
+
 def handmade(account_id) -> list:
     """The playlists this user made in Navidrome, as of the last sync."""
     conn = mixes_db.connect()
@@ -768,6 +778,6 @@ def status(playlist_id) -> dict:
         accounts.append({"id": account["id"], "label": account["label"], "member": account["id"] in members,
                          "mode": account["publish_mode"], "complete": public["complete"],
                          "publication": {k: pub[k] for k in ("song_count", "missing", "hidden", "published_at",
-                                                             "tried_at", "error", "custom_title")}
+                                                             "tried_at", "error", "custom_title", "navidrome_id")}
                          | {"in_navidrome": bool(pub["navidrome_id"])} if pub else None})
     return {"accounts": accounts}
