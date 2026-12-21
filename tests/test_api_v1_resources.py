@@ -85,6 +85,23 @@ class Translation(Base):
             self.assertEqual((response.mimetype, response.get_data()), ("image/jpeg", b"\xff\xd8\xff picture"))
             response.close()
 
+    def test_the_library_check_names_the_file(self):
+        from core.matching import LibraryIndex
+
+        entry = {"path": "/music/PLK/Polak/01 - Pas les memes.flac", "tag_artist": "PLK", "tag_title": "Pas les mêmes",
+                 "tag_album": "Polak", "duration": 180.2, "norm_tag_title": "pas les memes", "norm_tag_album": "polak"}
+        items = [{"key": "a", "type": "track", "title": "Pas les mêmes", "artist": "PLK", "duration": 180},
+                 {"key": "b", "type": "track", "title": "Another one", "artist": "PLK", "duration": 180},
+                 {"key": "c", "type": "track", "artist": "PLK"}]
+        with mock.patch("routes.search.library_snapshot", return_value={"library": [entry], "index": LibraryIndex([entry])}):
+            found = self.client.post("/api/v1/library/check", json={"items": items},
+                                     headers={"Authorization": f"Bearer {self.token()}"}).get_json()["results"]
+        self.assertEqual(found["a"], {"owned": True, "match": {
+            "path": entry["path"], "artist": "PLK", "title": "Pas les mêmes", "album": "Polak", "duration": 180.2,
+            "file": "01 - Pas les memes.flac"}})
+        self.assertEqual(found["b"], {"owned": False, "match": None})
+        self.assertEqual(found["c"], {"owned": False, "match": None})
+
     def test_through_the_routes(self):
         auth = {"Authorization": f"Bearer {self.token()}"}
         bad = self.client.get("/api/v1/search?q=x&type=bogus", headers=auth)

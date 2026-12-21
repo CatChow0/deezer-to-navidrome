@@ -24,6 +24,11 @@ _AUTHELIA_BYPASS = [
 ]
 
 RELEASES = [
+    {"version": "1.23.1", "date": "2026-12-20", "title": "More for the apps that use the API",
+     "highlights": [
+         "The API gives the Navidrome ID of each published playlist, and the file that matches a Deezer track.",
+     ],
+     "actions": []},
     {"version": "1.23.0", "date": "2026-12-05", "title": "Reorder: a playlist in a smoother order",
      "highlights": [
          "Reorder proposes the best order of the whole playlist, matching how each track ends to how the next starts.",

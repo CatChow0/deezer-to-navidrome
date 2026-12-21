@@ -4,7 +4,7 @@ its scans and downloads, and the playlists its user made in Navidrome."""
 import requests
 from flask import request, session
 
-from core import account_context
+from core import account_context, publish
 from core.config import get_preview_state
 from core.deezer import load_playlists
 from routes import navidrome_playlists as made_in_navidrome
@@ -26,7 +26,7 @@ def _only_yours():
     return web.playlist_refused(args.get("playlist_id"))
 
 
-def _tile(playlist) -> dict:
+def _tile(playlist, navidrome_id="") -> dict:
     """A playlist as the dashboard shows it, with how far its matching got."""
     state = get_preview_state(playlist["id"]) or {}
     rows = state.get("rows") if isinstance(state.get("rows"), list) else None
@@ -35,6 +35,8 @@ def _tile(playlist) -> dict:
         "title": playlist.get("title") or "",
         # The Deezer title, when its user renamed it in Navidrome.
         "deezer_title": playlist.get("deezer_title") or "",
+        # Empty when not published there, or published as an .m3u8 file.
+        "navidrome_id": navidrome_id,
         "kind": playlist.get("kind") or "",
         "source": playlist.get("source") or "",
         "subtitle": playlist.get("subtitle") or "",
@@ -71,7 +73,8 @@ def _made_there(playlist, profile) -> dict:
 def playlists_list():
     profile = _profile()
     playlists, made_there = web.dashboard_playlists(profile)
-    return ok({"profile": profile, "playlists": [_tile(p) for p in playlists],
+    ids = publish.navidrome_ids(profile)
+    return ok({"profile": profile, "playlists": [_tile(p, ids.get(p["id"], "")) for p in playlists],
                "navidrome": [_made_there(p, profile) for p in made_there]}, cache=True)
 
 

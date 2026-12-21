@@ -5,7 +5,7 @@ import requests
 from flask import Blueprint, jsonify, request
 
 from core.deezer import fetch_deezer_album_details, fetch_deezer_album_tracks, fetch_deezer_artist_details, search_deezer
-from core.library import library_snapshot
+from core.library import describe_entry, library_snapshot
 from core.matching import clean_title, find_best_match
 from core.normalization import extract_version_flags, normalize_album_strict, normalize_text
 from core.utils import similarity
@@ -48,7 +48,8 @@ def check_library_route():
     """Which search results are already in the library.
 
     Body: {"items": [{"key", "type": track|album|artist, "id", "title", "artist", "album", "duration"}]}
-    Tracks use the same matcher as playlist scans. An album with a Deezer id
+    Tracks use the same matcher as playlist scans, and `match` is the file found
+    (its path, tags and duration), None without one. An album with a Deezer id
     has each of its tracks checked the same way, so the count matches the album
     view ({"owned_count", "total"}); without an id, it counts the distinct
     titles owned from that artist's album. Artists count owned albums.
@@ -66,9 +67,9 @@ def check_library_route():
     def album_of(entry):
         return normalize_album_strict(entry.get("tag_album") or "") or entry.get("album_dir_norm") or ""
 
-    def owned(title, artist, album, duration):
+    def match_of(title, artist, album, duration):
         if not title:
-            return False
+            return None
         track = {
             "title": title,
             "artist": artist,
@@ -79,7 +80,7 @@ def check_library_route():
             "norm_album": normalize_text(album),
             "version_flags": extract_version_flags(title, artist),
         }
-        return bool(find_best_match(track, library, index))
+        return find_best_match(track, library, index)
 
     items = items[:100]
     album_ids = {str(i.get("id")) for i in items if i.get("type") == "album" and str(i.get("id") or "").isdigit()}
@@ -98,13 +99,13 @@ def check_library_route():
         key = str(item.get("key") or "")
         kind = item.get("type")
         if kind == "track":
-            owned_track = owned(item.get("title") or "", item.get("artist") or "", item.get("album") or "", item.get("duration"))
-            results[key] = {"owned": owned_track}
+            found = match_of(item.get("title") or "", item.get("artist") or "", item.get("album") or "", item.get("duration"))
+            results[key] = {"owned": bool(found), "match": describe_entry(found["entry"]) if found else None}
         elif kind == "album" and album_tracks.get(str(item.get("id"))) is not None:
             tracks = album_tracks[str(item.get("id"))]
             count = sum(
-                owned(t.get("title") or "", (t.get("artist") or {}).get("name") or item.get("artist") or "",
-                      item.get("title") or "", t.get("duration"))
+                bool(match_of(t.get("title") or "", (t.get("artist") or {}).get("name") or item.get("artist") or "",
+                              item.get("title") or "", t.get("duration")))
                 for t in tracks
             )
             results[key] = {"owned_count": count, "total": len(tracks)}

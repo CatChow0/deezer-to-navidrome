@@ -106,6 +106,12 @@ class Api(unittest.TestCase):
         nd1 = next(a for a in data["accounts"] if a["id"] == "nd1")
         self.assertTrue(alice["member"])
         self.assertTrue(alice["publication"]["in_navidrome"])
+        self.assertIn(alice["publication"]["navidrome_id"], self.server.playlists)
+        # The same ID on the playlist's tile of the API, for that profile only.
+        for profile, expected in ((self.alice, alice["publication"]["navidrome_id"]), ("nd1", "")):
+            with mock.patch("routes.api_v1.playlists._profile", return_value=profile):
+                tiles = self.client.get("/api/v1/playlists").get_json()["playlists"]
+            self.assertEqual([t["navidrome_id"] for t in tiles], [expected] if profile == self.alice else [])
         self.assertFalse(nd1["member"])
         with mock.patch("routes.playlists.build_playlist_preview", return_value={"rows": []}):
             preview = self.client.get("/playlist/9005/preview").get_json()
